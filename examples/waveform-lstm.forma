@@ -1,0 +1,132 @@
+# Sequence-to-label LSTM waveform classification in pure Forma.
+# Mirrors MathWorks "Get Started with Deep Network Designer" without MATLAB:
+# https://www.mathworks.com/help/deeplearning/gs/get-started-with-deep-network-designer.html
+
+# 1. Generate 3-channel WaveformData across four classes:
+#    1 = sine, 2 = square, 3 = triangle, 4 = sawtooth.
+classNames := ["sine", "square", "triangle", "sawtooth"]
+tau := numeric(2 * pi)
+half := numeric(0.5)
+one := numeric(1.0)
+two := numeric(2.0)
+three := numeric(3.0)
+four := numeric(4.0)
+noiseScale := numeric(0.04)
+ch1 := numeric(0.0)
+ch2 := numeric(0.21)
+ch3 := numeric(0.43)
+
+sineWave(p) := sin(tau * p)
+squareWave(p) := if p - floor(p) < half then one else -one
+triangleWave(p) := do {
+    u := p - floor(p)
+    if u < half then four * u - one else three - four * u
+}
+sawtoothWave(p) := two * (p - floor(p)) - one
+
+channelStep(wave, amp, p, d) := [
+    amp * wave(p + ch1) + noiseScale * sin(d),
+    amp * wave(p + ch2) + noiseScale * sin(d + one),
+    amp * wave(p + ch3) + noiseScale * sin(d + two)
+]
+
+makeWaveform(i, length) := do {
+    cls := 1 + (i - 1 - 4 * floor((i - 1) / 4))
+    wave := (if cls = 1 then sineWave
+             else if cls = 2 then squareWave
+             else if cls = 3 then triangleWave
+             else sawtoothWave)
+    cycles := numeric(1.0) + numeric(0.1) * (i - 5 * floor(i / 5))
+    phase := numeric(0.17 * i)
+    amp := numeric(0.9) + numeric(0.08) * (i - 4 * floor(i / 4))
+    seed := numeric(0.37 * i)
+    step := cycles / numeric(length)
+    [channelStep(wave, amp, phase + step * numeric(t - 1), seed + numeric(1.7 * t)) for t in 1..length]
+}
+
+labelOf(i) := 1 + (i - 1 - 4 * floor((i - 1) / 4))
+
+# Partition 120 observations 80% train (96) / 10% validation (12) / 10% test (12).
+xTrain := [makeWaveform(i, 24) for i in 1..96]
+yTrain := [labelOf(i) for i in 1..96]
+xVal := [makeWaveform(i, 24) for i in 97..108]
+yVal := [labelOf(i) for i in 97..108]
+xTest := [makeWaveform(i, 24) for i in 109..120]
+yTest := [labelOf(i) for i in 109..120]
+
+# 2. Define and analyze the 5-layer sequence-to-label LSTM architecture:
+#    Sequence Input (3) -> LSTM -> Dropout (50%) -> Fully Connected (4) -> Softmax.
+designerNet(sequence, classes) := do {
+    h := lstm(sequence, "lstm", 128)
+    dropped := dropout(h, 0.5)
+    logits := fullyConnected(dropped, "fc", classes)
+    softmax(logits)
+}
+
+analysis := analyzeNetwork(designerNet, input: [3], classes: 4)
+architecture := networkDiagram(designerNet, input: [3], classes: 4,
+    title: "Waveform LSTM classifier")
+print("Deep Network Designer (128-unit LSTM):",
+    analysis.layers, "layers,",
+    analysis.connections, "connections,",
+    analysis.parameters, "parameters,",
+    analysis.warnings, "warnings,",
+    analysis.errors, "errors")
+
+# Same 5-layer stack with 24 LSTM units for fast local CPU training.
+waveformNet(sequence, classes) := do {
+    h := lstm(sequence, "lstm", 24)
+    dropped := dropout(h, 0.5)
+    logits := fullyConnected(dropped, "fc", classes)
+    softmax(logits)
+}
+
+objective(probs, targets) := crossEntropy(probs, targets)
+compact := analyzeNetwork(waveformNet, input: [3], classes: 4)
+print("Training network (24-unit LSTM):", compact.parameters, "parameters")
+
+# 3. Train with Adam, cross-entropy loss, gradient clipping (threshold 1),
+#    every-epoch shuffling, and best-validation checkpoint selection.
+trained := trainSequence(waveformNet, objective, xTrain, yTrain,
+    validationData: xVal, validationLabels: yVal,
+    epochs: 120, batch: 16, rate: 0.008, gradientThreshold: 1, seed: 42)
+print("Best validation epoch:", trained.bestEpoch,
+    "val loss:", trained.validationLoss,
+    "val accuracy:", trained.validationAccuracy)
+
+# 4. Evaluate on the held-out test set and build the 4x4 confusion matrix.
+scores := predictSequence(trained.network, xTest)
+
+bestClass(row) := do {
+    var best := 1
+    for k in 2..4 {
+        best <- if row[k] > row[best] then k else best
+    }
+    best
+}
+
+predicted := [bestClass([scores[i, k] for k in 1..4]) for i in 1..12]
+testAccuracy := mean(i in 1..12, if predicted[i] = yTest[i] then 1 else 0)
+print("Test accuracy:", testAccuracy)
+
+confusion := [
+    [sum(i in 1..12, if yTest[i] = r and predicted[i] = c then 1 else 0) for c in 1..4]
+    for r in 1..4
+]
+print("Confusion matrix (rows=true, cols=predicted: sine, square, triangle, sawtooth):")
+do {
+    for r in 1..4 {
+        print(classNames[r], [confusion[r, c] for c in 1..4])
+    }
+}
+
+# 5. Classify variable-length sequences (18, 22, 26 and 30 time steps) with seq(...).
+variableProbe := seq(
+    makeWaveform(121, 18),
+    makeWaveform(122, 22),
+    makeWaveform(123, 26),
+    makeWaveform(124, 30)
+)
+probeScores := predictSequence(trained.network, variableProbe)
+probeLabels := [classNames[bestClass([probeScores[i, k] for k in 1..4])] for i in 1..4]
+print("Variable-length predictions:", probeLabels)

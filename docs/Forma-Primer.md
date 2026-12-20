@@ -171,7 +171,7 @@ A single height for every coordinate pair works well for the membrane. The [Math
 
 If you’d like to turn a picture into a value, try the [handwriting tutorial](handwriting.md). First you’ll use `backward` to find how much one weight changes a prediction error. Then you’ll train a network and pass a handwritten line to `extractText(figure)`.
 
-You can also draw the network before training. In a fresh REPL, enter `show(networkDiagram([4,8,2]))` to see four inputs, eight hidden units and two outputs. The [diagram guide](network-diagrams.md) shows how to label a model and save it for a paper.
+You can also draw the network before training. In a fresh REPL, enter `show(networkDiagram([4,8,2]))` to see four inputs, eight hidden units and two outputs. The [diagram guide](network-diagrams.md) shows how to label a model and save it for a paper. To design, analyze and train a five-layer LSTM sequence classifier without MATLAB, jump to [Classify waveform sequences](#classify-waveform-sequences) or run `forma run examples/waveform-lstm.forma`.
 
 ## 5. Print each critical point
 
@@ -470,6 +470,67 @@ print(permanent(choices), det(choices))
 
 There are nine valid draws. The determinant counts three with a plus sign and six with a minus sign. [Try five people](tutorials.md#count-valid-name-draws) or run `forma run examples/matrix-counts.forma` from your terminal. Both operations require square numeric matrices. `permanent` accepts up to 12 rows.
 
+### Classify waveform sequences
+
+You can also design, analyze and train a sequence-to-label LSTM network in pure Forma, mirroring MathWorks’s [Get Started with Deep Network Designer](https://www.mathworks.com/help/deeplearning/gs/get-started-with-deep-network-designer.html) without calling MATLAB. Start by defining the five-layer stack—three-channel sequence input, 128-unit LSTM, 50% dropout, four-class fully connected layer and softmax—and checking its layer count and learnable parameters with `analyzeNetwork`.
+
+```forma
+waveformNet(s, classes) := softmax(fullyConnected(dropout(lstm(s, "lstm", 128), 0.5), "fc", classes))
+analysis := analyzeNetwork(waveformNet, input: [3], classes: 4)
+print(analysis.layers, analysis.connections, analysis.parameters, analysis.errors)
+```
+
+```text
+5 4 68100 0
+```
+
+Five layers and four connections carry `4*128*(3 + 128 + 1) + 4*(128 + 1) = 68100` trainable weights with zero errors. With the `plots` extra installed, `show(networkDiagram(waveformNet, input: [3], classes: 4, title: "Waveform LSTM classifier"))` draws the same five-layer graph.
+
+Now generate three-channel `sine`, `square`, `triangle` and `sawtooth` waveforms directly in Forma, train a compact 12-unit LSTM with Adam, cross-entropy loss and gradient clipping (`gradientThreshold: 1`), and classify four unseen sequences of varying lengths (14, 16, 18 and 20 time steps).
+
+```forma
+waveNames := ["sine", "square", "triangle", "sawtooth"]
+tau := numeric(2 * pi)
+waveAt(cls, p) := do {
+    u := p - floor(p)
+    (if cls = 1 then sin(tau * u)
+     else if cls = 2 then (if u < numeric(0.5) then numeric(1.0) else numeric(-1.0))
+     else if cls = 3 then (if u < numeric(0.5) then numeric(4.0)*u - numeric(1.0) else numeric(3.0) - numeric(4.0)*u)
+     else numeric(2.0)*u - numeric(1.0))
+}
+waveSample(i, len) := do {
+    cls := 1 + (i - 1 - 4 * floor((i - 1) / 4))
+    step := (numeric(1.0) + numeric(0.1) * (i - 4 * floor(i / 4))) / numeric(len)
+    phase := numeric(0.17 * i)
+    [[waveAt(cls, phase + step * numeric(t - 1) + numeric(0.21 * (ch - 1))) for ch in 1..3] for t in 1..len]
+}
+waveClass(i) := 1 + (i - 1 - 4 * floor((i - 1) / 4))
+compactNet(s, classes) := softmax(fullyConnected(dropout(lstm(s, "lstm", 12), 0.25), "fc", classes))
+waveLoss(probs, targets) := crossEntropy(probs, targets)
+fit := trainSequence(compactNet, waveLoss,
+    [waveSample(i, 16) for i in 1..32], [waveClass(i) for i in 1..32],
+    validationData: [waveSample(i, 16) for i in 33..40],
+    validationLabels: [waveClass(i) for i in 33..40],
+    epochs: 80, batch: 8, rate: 0.015, gradientThreshold: 1, seed: 42)
+probe := seq(waveSample(41, 14), waveSample(42, 16), waveSample(43, 18), waveSample(44, 20))
+scores := predictSequence(fit.network, probe)
+pickClass(row) := do {
+    var top := 1
+    for k in 2..4 { top <- if row[k] > row[top] then k else top }
+    top
+}
+preds := [pickClass([scores[i, k] for k in 1..4]) for i in 1..4]
+print([waveNames[k] for k in preds])
+print(mean(i in 1..4, if preds[i] = i then 1 else 0))
+```
+
+```text
+[sine, square, triangle, sawtooth]
+1
+```
+
+`seq(...)` packs sequences of different lengths without padding them by hand. `trainSequence` shuffles each epoch, clips the global gradient norm at `gradientThreshold`, tracks validation loss, and restores the best validation checkpoint. Run `forma run examples/waveform-lstm.forma` for the full 80/10/10 split with a 4 × 4 confusion matrix, or see the [sequence classification tutorial](tutorials.md#classify-waveform-sequences).
+
 ### Matrices and inspection
 
 - [Differentiate a linear system](tutorials.md#differentiate-a-linear-system) · How quickly does a solution change when its coefficient changes? Use `diff(first, 2)` on the first component.
@@ -496,6 +557,7 @@ There are nine valid draws. The determinant counts three with a plus sign and si
 - [Track coupled motion](tutorials.md#track-coupled-motion) · With constant acceleration `a`, what is the position after one second? Use `motion.solution(1)` to read both unknowns in declaration order.
 - [Break a tie with a quadratic objective](tutorials.md#break-a-tie-with-a-quadratic-objective) · Use `lex("cost", "energy")` to find the cheapest plan first, then the lowest energy among those plans. Which split wins when both inputs cost the same?
 - [Heat a rod from within](tutorials.md#heat-a-rod-from-within) · If a rod starts at `x*(1-x)` and receives a constant heat source of 2, does its midpoint warm up? Check `heat.solution(1/2, 1)` after one second.
+- [Classify waveform sequences](tutorials.md#classify-waveform-sequences) · How many parameters are in a 128-unit LSTM for 3-channel, 4-class waveform data? Check with `analyzeNetwork`, then train and classify variable-length sequences in pure Forma.
 
 ## Keep going
 

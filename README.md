@@ -272,6 +272,31 @@ show(fig)
 save(fig, "classifier.pdf")
 ```
 
+## Classify waveform sequences
+
+Define, analyze, train and test a five-layer LSTM sequence classifier in pure Forma with no MATLAB installation or external dataset. This example reproduces MathWorks’s [Get Started with Deep Network Designer](https://www.mathworks.com/help/deeplearning/gs/get-started-with-deep-network-designer.html) workflow—classifying three-channel `sine`, `square`, `triangle` and `sawtooth` waveforms through a sequence input, LSTM, 50% dropout, fully connected and softmax stack.
+
+```forma
+waveformNet(s, classes) := softmax(fullyConnected(dropout(lstm(s, "lstm", 128), 0.5), "fc", classes))
+report := analyzeNetwork(waveformNet, input: [3], classes: 4)
+print(report.layers, report.connections, report.parameters, report.errors)
+```
+
+```text
+5 4 68100 0
+```
+
+[![Five-layer sequence-to-label LSTM network with 3 input channels, 128 hidden units, 50% dropout, 4 fully connected outputs and softmax](docs/graphs/waveform-lstm.png)](docs/graphs/waveform-lstm.svg)
+
+Run the complete [waveform LSTM script](examples/waveform-lstm.forma) with the core installation. It generates 120 three-channel waveforms partitioned 80/10/10, checks the 128-unit architecture, trains a 24-unit LSTM with Adam, cross-entropy loss and gradient clipping (`gradientThreshold: 1`), prints the held-out test accuracy and 4 × 4 confusion matrix, and classifies unseen variable-length sequences.
+
+```sh
+forma check examples/waveform-lstm.forma
+forma run examples/waveform-lstm.forma
+```
+
+Try the interactive walkthrough in [the Primer](docs/Forma-Primer.md#classify-waveform-sequences) or the standalone [sequence classification tutorial](docs/tutorials.md#classify-waveform-sequences).
+
 ## Heat flow
 
 The [heat example](examples/heat.forma) models a rod with both ends held at zero temperature. The heatmap shows the rod cooling over time with `k = 1`. The curves track the midpoint for three values of `k`. A higher value makes the center cool faster.
@@ -294,6 +319,7 @@ forma run examples/graphs.forma
 - [Box](examples/box.forma) combines exact algebra, a plot, polynomial optimization and a factored gap.
 - [Supply](examples/supply.forma) chooses production lines. Its exact cost is 75/2. Add `method: "highs"` to `solve` to compare a numerical result.
 - [Box bound](examples/box-bound.forma) has three proofs. Remove a hypothesis to see how `verify` handles missing evidence.
+- [Waveform LSTM](examples/waveform-lstm.forma) reproduces MATLAB’s Deep Network Designer sequence classifier in pure Forma with architecture analysis, Adam training, a confusion matrix and variable-length inference.
 - [Language guide](docs/language.md) covers syntax, solvers, evidence, budgets and limitations.
 
 ## Worked examples
@@ -344,6 +370,7 @@ Follow each link for the definitions, a complete example and the expected result
 | [Track coupled motion](docs/tutorials.md#track-coupled-motion) | `motion.solution(1)` |
 | [Break a tie with a quadratic objective](docs/tutorials.md#break-a-tie-with-a-quadratic-objective) | `lex("cost", "energy")` |
 | [Heat a rod from within](docs/tutorials.md#heat-a-rod-from-within) | `heat.solution(1/2, 1)` |
+| [Classify waveform sequences](docs/tutorials.md#classify-waveform-sequences) | `analyzeNetwork` and `trainSequence` |
 
 ## Implementation status
 

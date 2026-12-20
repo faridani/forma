@@ -84,12 +84,30 @@ def _manual(values, options, at):
 def _shapes(nodes, dims, at):
     """Infer feature dimensions without a batch axis."""
     shapes = {}
+    seq_nodes = set()
     for n in nodes:
         x = shapes[n.parents[0]] if n.parents else ()
         if n.op == "input":
             x = dims
+            if len(dims) == 1:
+                seq_nodes.add(n)
         elif n.op == "weight":
             x = n.arg[1]
+        elif n.op == "lstm":
+            if x and (len(x) != 1 or n.parents[0] not in seq_nodes):
+                raise FormaError(
+                    at,
+                    "E_SHAPE",
+                    "LSTM requires a 1D sequence input [channels] before reducing to a hidden state.",
+                )
+            x = (n.arg[1],)
+        elif n.op == "fullyConnected":
+            if x and len(x) != 1:
+                raise FormaError(at, "E_SHAPE", "Fully connected layer requires a 1D vector input.")
+            x = (n.arg[1],)
+        elif n.op == "softmax":
+            if x and len(x) != 1:
+                raise FormaError(at, "E_SHAPE", "Softmax requires a 1D score vector.")
         elif n.op == "conv2d" and x:
             w = shapes[n.parents[1]]
             if len(x) != 3 or len(w) != 4 or x[0] != w[1] or any(v % 2 == 0 for v in w[2:]):
@@ -117,7 +135,7 @@ def _shapes(nodes, dims, at):
                 x = ()
             else:
                 x = x or y
-        elif n.op == "ctcLoss":
+        elif n.op in ("ctcLoss", "crossEntropy"):
             x = ()
         shapes[n] = x
     return shapes
@@ -127,13 +145,23 @@ def dimensions(shape):
     return " × ".join(str(d) for d in shape)
 
 
-def _details(node):
+def _details(node, shape=()):
     if node.op == "weight":
         return node.arg[0], "parameter"
     if node.op in ("constant", "tracked"):
         return f"{node.op} {node.arg:g}", "parameter"
     if node.op == "input":
+        if len(shape) == 1:
+            return "Sequence Input", "input"
         return node.arg or "Input", "input"
+    if node.op == "lstm":
+        return f"LSTM ({node.arg[1]})", "layer"
+    if node.op == "fullyConnected":
+        return f"Fully Connected ({node.arg[1]})", "layer"
+    if node.op == "softmax":
+        return "Softmax", "output"
+    if node.op == "crossEntropy":
+        return "Cross-Entropy", "output"
     if node.op == "conv2d":
         return f"Conv  d={node.arg}", "layer"
     if node.op == "maxPool":
@@ -153,12 +181,15 @@ def _operations(nodes, shapes, at):
     index = {n: i for i, n in enumerate(nodes)}
     layers = []
     for n in nodes:
-        name, kind = _details(n)
+        shape = shapes[n]
+        name, kind = _details(n, shape)
+        note = f"{shape[0]} channels" if n.op == "input" and len(shape) == 1 else dimensions(shape)
         layers.append(
             Layer(
                 _label(name, at),
-                dimensions(shapes[n]),
+                note,
                 kind,
+                shape=shape,
                 parents=tuple(index[p] for p in n.parents),
             )
         )
@@ -220,13 +251,37 @@ def _blocks(root, shapes):
     return tuple(reversed(layers))
 
 
+def _param_count(nodes, shapes):
+    total = 0
+    for n in nodes:
+        if n.op == "weight":
+            total += prod(n.arg[1])
+        elif n.op == "tracked":
+            total += 1
+        elif n.op == "lstm":
+            in_shape = shapes[n.parents[0]]
+            if not in_shape:
+                return None
+            units = n.arg[1]
+            total += 4 * units * (in_shape[0] + units + 1)
+        elif n.op == "fullyConnected":
+            in_shape = shapes[n.parents[0]]
+            if not in_shape:
+                return None
+            units = n.arg[1]
+            total += units * (in_shape[0] + 1)
+    return total
+
+
 def _trace(engine, obj, opts, detail, at):
     dims = opts.get("input", ())
-    if not isinstance(dims, tuple) or len(dims) not in (0, 3):
-        raise FormaError(at, "E_SHAPE", "Use input: [channels, height, width].")
+    if not isinstance(dims, tuple) or len(dims) not in (0, 1, 3):
+        raise FormaError(at, "E_SHAPE", "Use input: [channels] or [channels, height, width].")
     dims = tuple(_positive(d, at) for d in dims)
     if opts.keys() - {"input", "classes"}:
         raise FormaError(at, "E_ARG", "Supply input dimensions and optional classes for a network.")
+    if hasattr(obj, "input_channels") and not dims:
+        dims = (obj.input_channels,)
     if getattr(getattr(obj, "node", None), "tag", None) in ("def", "fn"):
         params = [key for key, _ in obj.typ.signature]
         args = [Trace("input", arg=key) for key in params]
@@ -242,17 +297,44 @@ def _trace(engine, obj, opts, detail, at):
     if not isinstance(obj, Trace):
         raise FormaError(at, "E_TYPE", "Supply a pure trace function, trace, reader or layer list.")
     nodes = order(obj)
-    weights = [n for n in nodes if n.op == "weight"]
-    for n in weights:
+    named = [n for n in nodes if n.op in ("weight", "lstm", "fullyConnected")]
+    for n in named:
         _label(n.arg[0], at)
-    if len({n.arg[0] for n in weights}) != len(weights):
+    if len({n.arg[0] for n in named}) != len(named):
         raise FormaError(at, "E_ARG", "Independent parameters need distinct names.")
-    count = sum(prod(n.arg[1]) for n in weights) + sum(n.op == "tracked" for n in nodes)
     shapes = _shapes(nodes, dims, at)
+    count = _param_count(nodes, shapes)
+    weights = [n for n in nodes if n.op == "weight"]
     blocks = _blocks(obj, shapes) if detail == "blocks" and dims and weights else None
     if blocks:
         return blocks, "blocks", count
     return _operations(nodes, shapes, at), "graph", count
+
+
+def analyze(engine, obj, kw, at):
+    """Inspect a traced network architecture without training or allocating weights."""
+    opts = dict(kw)
+    previous = engine.mode
+    if previous == "exact":
+        engine.mode = "auto"
+    try:
+        layers, _, count = _trace(engine, obj, opts, "ops", at)
+    finally:
+        engine.mode = previous
+    if count is None:
+        raise FormaError(at, "E_ARG", "Supply input: [...] dimensions to count layer parameters.")
+    connections = sum(len(layer.parents) for layer in layers)
+    in_shape = layers[0].shape if layers else ()
+    out_shape = layers[-1].shape if layers else ()
+    return {
+        "layers": scalar(len(layers)),
+        "connections": scalar(connections),
+        "parameters": scalar(count),
+        "warnings": scalar(0),
+        "errors": scalar(0),
+        "inputShape": tuple(scalar(d) for d in in_shape),
+        "outputShape": tuple(scalar(d) for d in out_shape),
+    }
 
 
 def _layout(layers, mode, at):

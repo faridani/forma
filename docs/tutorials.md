@@ -125,6 +125,65 @@ For the full palette, use `show(fig, target: "viewer", width: 800, height: 800)`
 
 Jeremy Davis’s [SpikeyData guide](https://resources.wolframcloud.com/FunctionRepository/resources/SpikeyData/) points to [Michael Trott’s version 15 notebook](https://www.wolframcloud.com/download/microsites/Wolfram-Spikey/15/Wolfram-Spikey-v15.nb). In Wolfram Language, `ResourceFunction["SpikeyData"][15, "Graphics3D"]` opens the rotatable model. Use `"Image"` for the rendered reference or `"Notebook"` for the code. The Forma script reconstructs the geometry and matches the image palette with its own lighting. Small differences in highlights and antialiasing remain. Spikey is Wolfram Research’s logo.
 
+## Classify waveform sequences
+
+How do you build, analyze, train and evaluate a sequence-to-label LSTM network without leaving Forma? This lesson mirrors MathWorks’s [Get Started with Deep Network Designer](https://www.mathworks.com/help/deeplearning/gs/get-started-with-deep-network-designer.html)—classifying three-channel `sine`, `square`, `triangle` and `sawtooth` time series—in pure Forma with no MATLAB or PyTorch dependency.
+
+Run `forma run examples/waveform-lstm.forma` for the full 120-sequence 80/10/10 split and 4 × 4 confusion matrix, or paste this self-contained lesson into a fresh REPL.
+
+```forma
+designerNet(s, classes) := softmax(fullyConnected(dropout(lstm(s, "lstm", 128), 0.5), "fc", classes))
+analysis := analyzeNetwork(designerNet, input: [3], classes: 4)
+print(analysis.layers, analysis.connections, analysis.parameters, analysis.errors)
+
+names := ["sine", "square", "triangle", "sawtooth"]
+tau := numeric(2 * pi)
+waveAt(cls, p) := do {
+    u := p - floor(p)
+    (if cls = 1 then sin(tau * u)
+     else if cls = 2 then (if u < numeric(0.5) then numeric(1.0) else numeric(-1.0))
+     else if cls = 3 then (if u < numeric(0.5) then numeric(4.0)*u - numeric(1.0) else numeric(3.0) - numeric(4.0)*u)
+     else numeric(2.0)*u - numeric(1.0))
+}
+sample(i, len) := do {
+    cls := 1 + (i - 1 - 4 * floor((i - 1) / 4))
+    step := (numeric(1.0) + numeric(0.1) * (i - 4 * floor(i / 4))) / numeric(len)
+    phase := numeric(0.17 * i)
+    [[waveAt(cls, phase + step * numeric(t - 1) + numeric(0.21 * (ch - 1))) for ch in 1..3] for t in 1..len]
+}
+labelOf(i) := 1 + (i - 1 - 4 * floor((i - 1) / 4))
+
+net(s, classes) := softmax(fullyConnected(dropout(lstm(s, "lstm", 12), 0.25), "fc", classes))
+lossFn(probs, targets) := crossEntropy(probs, targets)
+fit := trainSequence(net, lossFn,
+    [sample(i, 16) for i in 1..32], [labelOf(i) for i in 1..32],
+    validationData: [sample(i, 16) for i in 33..40],
+    validationLabels: [labelOf(i) for i in 33..40],
+    epochs: 80, batch: 8, rate: 0.015, gradientThreshold: 1, seed: 42)
+probe := seq(sample(41, 14), sample(42, 16), sample(43, 18), sample(44, 20))
+scores := predictSequence(fit.network, probe)
+bestClass(row) := do {
+    var top := 1
+    for k in 2..4 { top <- if row[k] > row[top] then k else top }
+    top
+}
+preds := [bestClass([scores[i, k] for k in 1..4]) for i in 1..4]
+print([names[k] for k in preds], mean(i in 1..4, if preds[i] = i then 1 else 0))
+```
+
+```text
+5 4 68100 0
+[sine, square, triangle, sawtooth] 1
+```
+
+![Five-layer sequence-to-label LSTM network with 3 input channels, 128 hidden units, 50% dropout, 4 fully connected outputs and softmax](graphs/waveform-lstm.png)
+
+### How each stage maps to Deep Network Designer
+
+1. **Architecture and analysis.** `designerNet` builds the exact five-layer graph—sequence input (3 channels), 128-unit LSTM, 50% dropout, 4-unit fully connected layer and softmax. `analyzeNetwork` verifies layer shapes and counts `4*128*(3 + 128 + 1) + 4*(128 + 1) = 68,100` learnable parameters with zero errors. Pass the same function to `networkDiagram(designerNet, input: [3], classes: 4)` to render the figure above as SVG, PDF or PNG.
+2. **Training.** `trainSequence` traces the pure Forma network and `crossEntropy` objective, unrolls backpropagation through time across all four LSTM gates, clips the global L2 gradient norm at `gradientThreshold: 1`, shuffles mini-batches every epoch with Adam, and keeps the best validation weights.
+3. **Evaluation.** `predictSequence` disables dropout and returns class probabilities for fixed-length batches or variable-length `seq(...)` inputs. The [complete script](../examples/waveform-lstm.forma) trains a 24-unit model on 120 noisy 3-channel sequences (96 train / 12 validation / 12 test) and prints the 4 × 4 confusion matrix.
+
 ## Check an integral
 
 How much area lies under `x^2` from 0 to 1? Ask for evidence, then read `info(area).evidence`.

@@ -39,6 +39,8 @@ save(operations, "operations.svg")
 
 If a `Recognizer` is already in memory, use `networkDiagram(reader, input: [1,48,768])`. A branched graph that cannot be summarized safely uses the operation view. Omitting the example dimensions also selects that view for the reader.
 
+For a sequence classifier built from `lstm`, `dropout`, `fullyConnected` and `softmax`, pass a one-element channel list such as `input: [3], classes: 4`. Use `analyzeNetwork` with the same arguments to read the layer count, connection count and exact learnable parameter count directly. See the [waveform LSTM example](../examples/waveform-lstm.forma).
+
 ## Sketch a dense classifier
 
 For fully connected layers, give a list of widths. Optional labels follow the same order. No model object is necessary.
