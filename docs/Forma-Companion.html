@@ -1137,11 +1137,20 @@ energy <span class="op">:=</span> <span class="fn">sum</span>(j <span class="kw"
 <td data-title="Contract">Swap matrix axes, with conjugation for the adjoint.</td>
 </tr>
 <tr class="even">
+<td data-title="Operation"><code>det(A)</code></td>
+<td data-title="Contract">Sum products with one entry per row and column of a square numeric matrix, weighted by the sign of each permutation.</td>
+</tr>
+<tr class="odd">
+<td data-title="Operation"><code>permanent(A)</code></td>
+<td data-title="Contract">Sum the same products with coefficient +1 for each permutation. The current implementation supports up to 12 rows.</td>
+</tr>
+<tr class="even">
 <td data-title="Operation"><code>linearSolve(A, b)</code></td>
 <td data-title="Contract">Solve a linear system and report a unique solution, an affine family, inconsistency or an unresolved rank test.</td>
 </tr>
 </tbody>
 </table></div>
+<p>For <code>A := [[2,3],[5,7]]</code>, <code>det(A)</code> is −1 and <code>permanent(A)</code> is 29. Both operations preserve domain conditions. Try <a href="https://github.com/faridani/forma/blob/main/examples/matrix-counts.forma">counting valid name draws</a> with <code>forma run examples/matrix-counts.forma</code>.</p>
 <p>Higher-rank tensors support indexing, elementwise operations, <code>reshape</code> with the same element count in last-index-fastest order, and <code>contract(A, B, axesA, axesB)</code> over paired equal extents. Remaining axes of <code>A</code> precede the remaining axes of <code>B</code>. Reject repeated or mismatched contraction axes.</p>
 </section>
 <section id="06-functions-and-programs" data-n="6" aria-labelledby="section6"><h2 id="section6"><span class="sec-num">06</span>Functions and programs<a href="#06-functions-and-programs" class="plink" aria-label="Link to Functions and programs"><svg aria-hidden="true" class="ic i-link" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15l6-6M8 11 5 14a4 4 0 0 0 5.5 5.5l3-3M16 13l3-3A4 4 0 0 0 13.5 4.5l-3 3"/></svg></a></h2>

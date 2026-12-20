@@ -440,6 +440,36 @@ Each link opens a short exercise with the definitions you need for the example b
 - [Prove a distance bound](tutorials.md#prove-a-distance-bound) · Can a distance be negative? Check both signs of a real number with `verify(distance).status`.
 - [Plot a pole](tutorials.md#plot-a-pole) · What should happen at `pi/2`? With the plots extra, run `show(wave, target: "text")` and look for a gap.
 
+### Two products from one matrix
+
+Return to the Forma REPL. In a square matrix you can pick one entry from each row while using each column exactly once. A two-by-two matrix gives you two choices. Multiply along each diagonal to get `2*7 = 14` and `3*5 = 15`.
+
+```forma
+weights := [[2, 3], [5, 7]]
+print(det(weights))
+print(permanent(weights))
+```
+
+```text
+-1
+29
+```
+
+The **determinant** subtracts the second product, giving `14 - 15`. The **permanent** adds both products, giving `14 + 15`. For a matrix of zeros and ones the permanent counts the ways to make a selection using only ones.
+
+Try four people drawing names. Each row represents a person, each column a name. The diagonal zeros prevent anyone from drawing their own name.
+
+```forma
+choices := [[0,1,1,1],[1,0,1,1],[1,1,0,1],[1,1,1,0]]
+print(permanent(choices), det(choices))
+```
+
+```text
+9 -3
+```
+
+There are nine valid draws. The determinant counts three with a plus sign and six with a minus sign. [Try five people](tutorials.md#count-valid-name-draws) or run `forma run examples/matrix-counts.forma` from your terminal. Both operations require square numeric matrices. `permanent` accepts up to 12 rows.
+
 ### Matrices and inspection
 
 - [Differentiate a linear system](tutorials.md#differentiate-a-linear-system) · How quickly does a solution change when its coefficient changes? Use `diff(first, 2)` on the first component.

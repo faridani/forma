@@ -255,6 +255,27 @@ The equation is `t*x = 6`. Differentiate `6/t` by hand and substitute 2 to check
 
 Automatic differentiation must account for the changing matrix. Inverting or solving a singular matrix cannot justify a unique derivative.
 
+## Count valid name draws
+
+Five people each take one name from a hat. How many ways can they do that if nobody draws their own name? Build the matrix one row at a time. The inner comprehension visits names and the outer one visits people.
+
+```forma
+allowed(n: Int) := [[if i = j then 0 else 1 for j in 1..n] for i in 1..n]
+print(allowed(3))
+print([permanent(allowed(k)) for k in 2..5])
+print(det(allowed(4)))
+```
+
+```text
+[[0, 1, 1], [1, 0, 1], [1, 1, 0]]
+[1, 2, 9, 44]
+-3
+```
+
+Every draw pairs one person with one name. Multiply the selected entries and a forbidden pairing makes the product zero. `permanent` adds those products, giving 44 valid draws for five people. You can check the count independently with [the derangement formula, equation (1)](https://mathworld.wolfram.com/Derangement.html).
+
+With four people, three draws swap two pairs and six move everyone around a single cycle. `det` attaches opposite signs to those two groups, giving `3 - 6`. In [the complete example](../examples/matrix-counts.forma), try changing `1/x` to `1/(x - 2)` and inspect the condition on each result.
+
 ## Recognize dependent equations
 
 What if the second row repeats the first at double scale? Inspect `r.status` before using the solution.

@@ -1,0 +1,27 @@
+[
+  {
+    "id": "permanent_five_name_draw",
+    "source": "https://mathworld.wolfram.com/Derangement.html",
+    "reference": "MathWorld, Derangement, equation (1) at n = 5",
+    "reason": "A zero diagonal forbids fixed points. Inclusion-exclusion gives 120*(1-1+1/2-1/6+1/24-1/120) = 44.",
+    "setup": "allowed := [[if i = j then 0 else 1 for j in 1..5] for i in 1..5]",
+    "expr": "permanent(allowed)",
+    "exact": "44"
+  },
+  {
+    "id": "negative_weight_permanent",
+    "source": "https://mathworld.wolfram.com/Permanent.html",
+    "reference": "MathWorld, Permanent, equation (1) with two permutations",
+    "reason": "Both permutations enter with a plus sign. The second product is negative, giving 2*7 + (-3)*5 = -1.",
+    "expr": "permanent([[2,-3],[5,7]])",
+    "exact": "-1"
+  },
+  {
+    "id": "det_complex_hermitian",
+    "source": "https://mathworld.wolfram.com/Determinant.html",
+    "reference": "MathWorld, Determinant, equation (6)",
+    "reason": "The off-diagonal product is i*(-i) = 1, so the determinant is 2*3 - 1 = 5.",
+    "expr": "det([[2,im],[-im,3]])",
+    "exact": "5"
+  }
+]

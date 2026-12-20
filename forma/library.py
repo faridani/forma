@@ -54,6 +54,7 @@ register(
     "sin cos tan asin acos atan sinh cosh tanh exp log abs sqrt real imag complex conjugate floor ceil asInt"
 )
 register("typeOf check info exact conditions simplify expand factor transpose adjoint display")
+register("det permanent")
 register("verify", 1, 1, "refute")
 register("numeric", 1, 1, "digits")
 register("map compose sum mean product dot linearSolve interval", 2, 2)

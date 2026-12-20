@@ -744,6 +744,16 @@ class Checker:
         return "?"
 
     def builtin_unary_return(self, name, elem, at):
+        if name in ("det", "permanent"):
+            if elem == ANY:
+                return ANY
+            dims = elem.dims
+            if len(dims) != 2 or not compatible_shape(dims[:1], dims[1:]):
+                raise FormaError(at, "E_SHAPE", f"{name} requires a square matrix, got {elem}.")
+            item = elem.element
+            if item != ANY and unlift(item).name not in NUMBERS:
+                raise FormaError(at, "E_TYPE", f"{name} requires numeric entries.")
+            return common(item, INT, at)
         if name in ("transpose", "adjoint"):
             if elem != ANY and len(elem.dims) != 2:
                 raise FormaError(at, "E_SHAPE", f"{name} requires a rank-2 matrix, got {elem}.")

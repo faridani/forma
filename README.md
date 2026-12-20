@@ -197,6 +197,33 @@ forma run examples/spikey.forma
 
 The [Spikey tutorial](docs/tutorials.md#render-mathematica-15-spikey) builds 60 faces, tiles each with 52 triangles and explains how to change the camera, bevels and colors. Compare it with Wolfram’s [version 15 reference](https://resources.wolframcloud.com/FunctionRepository/resources/SpikeyData/).
 
+## Count perfect matchings
+
+Four people each draw a different name. How many assignments avoid drawing
+one's own name? Put a 1 at each allowed person-name pair and a 0 elsewhere.
+
+```forma
+A := [[0,1,1,1],[1,0,1,1],[1,1,0,1],[1,1,1,0]]
+print(permanent(A), det(A))
+```
+
+```text
+9 -3
+```
+
+The permanent counts all 9 assignments. The determinant weights each by
+its permutation sign. Three ways to swap two pairs contribute +1 each,
+and six cycles of length four contribute −1 each. The signed count is −3.
+
+Run `forma run examples/matrix-counts.forma` to [add a fifth person](examples/matrix-counts.forma)
+and see why a canceled term can still restrict the domain. For a smaller example,
+try the [two-by-two calculation](docs/Forma-Primer.md#two-products-from-one-matrix).
+
+Both accept symbolic entries and retain domain conditions. `permanent`
+uses subset dynamic programming with O(n 2^n) arithmetic operations and
+O(2^n) stored values. It accepts orders up to 12. Symbolic expressions can
+grow quickly even within this limit.
+
 ## Read a handwritten line
 
 Start with [one neuron](examples/handwriting/neuron.forma). Then use [the handwriting tutorial](docs/handwriting.md) to train a character recognizer from scratch. The [network and loss](examples/handwriting/Ink.forma) are Forma functions. The optional tensor runtime runs the backward pass and Adam on CPU or CUDA.
@@ -289,6 +316,7 @@ Follow each link for the definitions, a complete example and the expected result
 | Exercise | Example |
 | --- | --- |
 | [Differentiate a linear system](docs/tutorials.md#differentiate-a-linear-system) | `diff(first, 2)` |
+| [Count valid name draws](docs/tutorials.md#count-valid-name-draws) | `permanent(choices)` and `det(choices)` |
 | [Recognize dependent equations](docs/tutorials.md#recognize-dependent-equations) | `linearSolve(A, [3, 6]).status` |
 | [Inspect without running](docs/tutorials.md#inspect-without-running) | `:check 1/x` |
 | [Spot a saddle point](docs/tutorials.md#spot-a-saddle-point) | `r.trace.saddleDetected` |

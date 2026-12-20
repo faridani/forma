@@ -97,6 +97,10 @@ Indices and tensor axes start at 1. Ranges include reachable endpoints. Use `ran
 
 An import such as `import Geometry as g` loads `Geometry.forma` once per session. Start that file with `module Geometry`, define the function and finish with `export volume`. Call `g.volume(2)` from the importing file. Exported names are qualified. Import cycles are rejected.
 
+### Determinant and permanent
+
+For a square numeric matrix, `det(A)` sums products with permutation signs. `permanent(A)` adds the same products with coefficient +1. For `[[a,b],[c,d]]` these are `a*d - b*c` and `a*d + b*c`. Symbolic guards and approximation status survive cancellation. The permanent uses subset dynamic programming and supports orders up to 12. Try [counting valid draws](../examples/matrix-counts.forma).
+
 ## Calculus and equations
 
 ```forma

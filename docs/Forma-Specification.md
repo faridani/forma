@@ -260,7 +260,11 @@ energy := sum(j in 1..3, v[j]^2) # 14
 | `A.*B`, `A./B`, `A.^B` | Elementwise operations on equal shapes or with one scalar. No other automatic broadcasting. |
 | `A^n` | Square matrix and integer exponent. Exponent zero gives identity. Negative exponents require invertibility. |
 | `transpose(A)`, `adjoint(A)` | Swap matrix axes, with conjugation for the adjoint. |
+| `det(A)` | For a square numeric matrix, sum the products selecting one entry per row and column, multiplying each by the sign of its permutation. |
+| `permanent(A)` | Sum the same products with coefficient +1 for every permutation. The reference implementation reports `E_LIMIT` above order 12. |
 | `linearSolve(A, b)` | Solve a linear system and report a unique solution, an affine family, inconsistency or an unresolved rank test. |
+
+For `A := [[2,3],[5,7]]`, `det(A)` is −1 and `permanent(A)` is 29. Both operations accept symbolic numeric entries and carry all input guards and approximation status through cancellation. For real `x`, both results on `[[1,1/x],[0,1]]` equal 1 where `x != 0`. Reject nonsquare shapes with `E_SHAPE` and nonnumeric entries with `E_TYPE`.
 
 Higher-rank tensors support indexing, elementwise operations, `reshape` with the same element count in last-index-fastest order, and `contract(A, B, axesA, axesB)` over paired equal extents. Remaining axes of `A` precede the remaining axes of `B`. Reject repeated or mismatched contraction axes.
 
@@ -1092,6 +1096,7 @@ Each example uses the definitions in its linked tutorial. These cases extend the
 
 - [Differentiate a linear system](tutorials.md#differentiate-a-linear-system) · `diff(first, 2)`. Automatic differentiation must account for the changing matrix. Inverting or solving a singular matrix cannot justify a unique derivative.
 - [Recognize dependent equations](tutorials.md#recognize-dependent-equations) · `linearSolve(A, [3, 6]).status`. An affine report supplies a particular solution and null directions. Any linear combination of those directions can be added to the particular solution.
+- [Count valid name draws](tutorials.md#count-valid-name-draws) · `permanent(allowed(5))` gives 44 valid draws. `det(allowed(4))` gives the signed count −3 for four people.
 - [Inspect without running](tutorials.md#inspect-without-running) · `:check 1/x`. The REPL command `:check 1/x` checks without running effects. `:reset` clears session bindings. The CLI supports `--json` for `check` and `verify`.
 - [Spot a saddle point](tutorials.md#spot-a-saddle-point) · `r.trace.saddleDetected`. Opposite curvature signs indicate a saddle in this example. A negative definite Hessian alone does not show a saddle. A stationarity report is not an optimality certificate.
 - [Inspect a collection](tutorials.md#inspect-a-collection) · `info([numeric(pi), 1]).kind`. Compound values retain approximation and domain information. Simplifying `x/x` to 1 must retain the exclusion of zero.

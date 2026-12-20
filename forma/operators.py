@@ -461,6 +461,20 @@ def _linear_solve(a, b, at):
     }
 
 
+def _permanent(m):
+    """dp[mask] sums matchings of the first popcount(mask) rows to mask."""
+    dp = [sp.S.Zero] * (1 << m.rows)
+    dp[0] = sp.S.One
+    for mask in range(1, len(dp)):
+        row = mask.bit_count() - 1
+        remaining = mask
+        while remaining:
+            bit = remaining & -remaining
+            dp[mask] += m[row, bit.bit_length() - 1] * dp[mask ^ bit]
+            remaining ^= bit
+    return dp[-1]
+
+
 def tensor(name, args, at):
     a = args[0]
     if name == "reshape":
@@ -469,6 +483,20 @@ def tensor(name, args, at):
             raise FormaError(at, "E_SHAPE", "reshape must preserve the element count.")
         it = flatten(a)
         return build(dims, lambda _: next(it))
+    if name in ("det", "permanent"):
+        dims = shape(a)
+        if len(dims) != 2 or dims[0] != dims[1]:
+            raise FormaError(at, "E_SHAPE", f"{name} requires a square matrix.")
+        if name == "permanent" and dims[0] > 12:
+            raise FormaError(at, "E_LIMIT", "permanent supports matrices up to 12 by 12.")
+        entries = tuple(flatten(a))
+        # Boolean values and propositions are Scalars too. Untyped procedures
+        # can supply them even when the checker could not see the element type.
+        if not all(isinstance(v, Scalar) and isinstance(v.term, sp.Expr) for v in entries):
+            raise FormaError(at, "E_TYPE", f"{name} requires numeric entries.")
+        m = matrix(a, at)
+        result = m.det(method="berkowitz") if name == "det" else _permanent(m)
+        return scalar(result, *entries, at=at)
     if name in ("transpose", "adjoint"):
         matrix(a, at)
         result = tuple(zip(*a))

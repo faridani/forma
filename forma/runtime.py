@@ -793,7 +793,9 @@ class Engine:
             if isinstance(args[1], Collection) and args[1].name == "seq":
                 return Collection("seq", tuple(self.apply(x, [v], {}, at) for v in args[1].items))
             return checked_array((self.apply(x, [v], {}, at) for v in iterate(args[1], at)), at)
-        if name in ("dot", "linearSolve", "transpose", "adjoint", "reshape", "contract"):
+        if name in (
+            "dot", "linearSolve", "det", "permanent", "transpose", "adjoint", "reshape", "contract"
+        ):
             return tensor(name, args, at)
         if name in ("diff", "integrate", "grad", "jacobian", "hessian", "limit"):
             from .calculus import calculate

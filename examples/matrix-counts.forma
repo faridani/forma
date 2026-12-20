@@ -1,0 +1,12 @@
+# Four people draw names. A zero on the diagonal rules out drawing yourself.
+allowed(n: Int) := [[if i = j then 0 else 1 for j in 1..n] for i in 1..n]
+choices := allowed(4)
+print("valid draws", permanent(choices))
+print("signed count", det(choices))
+print("five people", permanent(allowed(5)))
+
+# Both operations keep conditions on every entry, even after cancellation.
+symbol x: Real
+triangular := [[1, 1/x], [0, 1]]
+print(det(triangular))
+print(permanent(triangular))
