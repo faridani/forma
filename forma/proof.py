@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from hashlib import sha256
 from itertools import pairwise, product
-from math import ceil, floor
+from math import ceil, floor, gcd, lcm
 
 import sympy as sp
 
@@ -81,19 +81,87 @@ class Claim:
     relation: str
 
 
-def _claims_consistent(facts):
-    """Check whether a conjunction of claims is consistent over relaxed monomials."""
+def _tighten_int_ineq(coeffs, rhs, strict_flag, int_indices):
+    """Tighten a linear inequality whose nonzero monomials are all integer-valued."""
+    nz = [c for i, c in enumerate(coeffs) if c != 0 and i in int_indices]
+    if not nz or any(c != 0 and i not in int_indices for i, c in enumerate(coeffs)):
+        return coeffs, rhs, strict_flag
+    den = lcm(*(int(c.q) for c in nz))
+    ints = [int(c * den) for c in coeffs]
+    g = gcd(*(abs(v) for v in ints if v != 0))
+    norm_c = tuple(sp.Integer(v // g) for v in ints)
+    r = sp.Rational(rhs * den, g)
+    rq = Fraction(int(r.p), int(r.q))
+    bound = sp.Integer(ceil(rq) - 1) if strict_flag else sp.Integer(floor(rq))
+    return norm_c, bound, False
+
+
+def _tighten_int_eq(coeffs, rhs, int_indices):
+    """Normalize a pure-integer equality; return None if GCD divisibility is impossible."""
+    nz = [c for i, c in enumerate(coeffs) if c != 0 and i in int_indices]
+    if not nz or any(c != 0 and i not in int_indices for i, c in enumerate(coeffs)):
+        return coeffs, rhs
+    den = lcm(*(int(c.q) for c in nz))
+    ints = [int(c * den) for c in coeffs]
+    g = gcd(*(abs(v) for v in ints if v != 0))
+    norm_c = tuple(sp.Integer(v // g) for v in ints)
+    r = sp.Rational(rhs * den, g)
+    if r.q != 1:
+        return None
+    return norm_c, r
+
+
+def _mixed_int_consistent(rows, strict, neqs, int_neqs, int_indices, n_vars, depth=0):
+    """Check exact rational + mixed-integer consistency for linear inequalities."""
+    try:
+        if not linear.consistent(rows, strict, [*neqs, *int_neqs]):
+            return False
+    except linear.Capacity:
+        return True
+    if not int_indices:
+        return True
+    if int_neqs and depth < 4:
+        nc, r = int_neqs[0]
+        rest = int_neqs[1:]
+        left_rows = [*rows, (*nc, r - 1)]
+        if _mixed_int_consistent(left_rows, strict, neqs, rest, int_indices, n_vars, depth + 1):
+            return True
+        right_rows = [*rows, (*linear.negate(nc), -(r + 1))]
+        return _mixed_int_consistent(
+            right_rows, strict, neqs, rest, int_indices, n_vars, depth + 1
+        )
+    if not strict and not neqs and not int_neqs:
+        steps = 0
+
+        def stop():
+            nonlocal steps
+            steps += 1
+            return steps > 256
+
+        try:
+            res = linear.minimize(rows, (sp.S.Zero,) * n_vars, sorted(int_indices), stop)
+        except linear.Infeasible:
+            return False
+        except linear.Capacity:
+            return True
+        return res.status != "infeasible"
+    return True
+
+
+def _claims_consistent(facts, int_vars=frozenset()):
+    """Check whether a conjunction of claims is consistent (respecting Int monomials)."""
     if not facts:
         return True
     keys = sorted({k for f in facts for k, _ in f.diff.terms if k})
     if len(keys) > 24:
         return True
+    int_indices = {i for i, k in enumerate(keys) if int_vars and all(v in int_vars for v in k)}
 
     def coefficients(p):
         amounts = dict(p.terms)
         return tuple(sp.Rational(amounts.get(k, 0)) for k in keys)
 
-    rows, strict, neqs = [], [], []
+    rows, strict, neqs, int_neqs = [], [], [], []
     for fact in facts:
         if not keys:
             c = fact.diff.constant()
@@ -105,64 +173,52 @@ def _claims_consistent(facts):
             ):
                 return False
             continue
-        row = (*linear.negate(coefficients(fact.diff)), sp.Rational(fact.diff.constant()))
+        coeffs = linear.negate(coefficients(fact.diff))
+        rhs = sp.Rational(fact.diff.constant())
         if fact.relation == ">":
-            strict.append(row)
+            tc, tr, still_strict = _tighten_int_ineq(coeffs, rhs, True, int_indices)
+            (strict if still_strict else rows).append((*tc, tr))
         elif fact.relation == "!=":
-            neqs.append((row[:-1], row[-1]))
+            eq_norm = _tighten_int_eq(coeffs, rhs, int_indices)
+            if eq_norm is None:
+                continue
+            nc, nr = eq_norm
+            if any(c != 0 for c in nc) and all(
+                i in int_indices for i, c in enumerate(nc) if c != 0
+            ):
+                int_neqs.append((nc, nr))
+            else:
+                neqs.append((nc, nr))
+        elif fact.relation == "=":
+            eq_norm = _tighten_int_eq(coeffs, rhs, int_indices)
+            if eq_norm is None:
+                return False
+            nc, nr = eq_norm
+            rows.append((*nc, nr))
+            rows.append(linear.negate((*nc, nr)))
         else:
-            rows.append(row)
-            if fact.relation == "=":
-                rows.append(linear.negate(row))
+            tc, tr, _ = _tighten_int_ineq(coeffs, rhs, False, int_indices)
+            rows.append((*tc, tr))
     if not keys:
         return True
-    try:
-        return linear.consistent(rows, strict, neqs)
-    except linear.Capacity:
-        return True
+    return _mixed_int_consistent(rows, strict, neqs, int_neqs, int_indices, len(keys))
 
 
-def order_consequence(claim, facts):
-    """Relax each distinct monomial to a real variable, preserving repeated occurrences."""
+def order_consequence(claim, facts, int_vars=frozenset()):
+    """Verify linear consequence over relaxed monomials, with integer cuts for Int monomials."""
     if claim.relation == "=":
-        return order_consequence(Claim(claim.diff, ">="), facts) and order_consequence(
-            Claim(Polynomial.atom(0).combine(claim.diff, "-"), ">="), facts
+        return order_consequence(Claim(claim.diff, ">="), facts, int_vars) and order_consequence(
+            Claim(Polynomial.atom(0).combine(claim.diff, "-"), ">="), facts, int_vars
         )
     if claim.relation not in (">=", ">", "!="):
         return False
     keys = sorted({k for f in [*facts, claim] for k, _ in f.diff.terms if k})
     if len(keys) > 24:
         raise Unsupported("order elimination limit")
-
-    def coefficients(p):
-        amounts = dict(p.terms)
-        return tuple(sp.Rational(amounts.get(k, 0)) for k in keys)
-
-    rows, strict, neqs = [], [], []
-    for fact in facts:
-        row = (*linear.negate(coefficients(fact.diff)), sp.Rational(fact.diff.constant()))
-        if fact.relation == ">":
-            strict.append(row)
-        elif fact.relation == "!=":
-            neqs.append((row[:-1], row[-1]))
-        else:
-            rows.append(row)
-            if fact.relation == "=":
-                rows.append(linear.negate(row))
-    try:
-        if not linear.consistent(rows, strict, neqs):
-            raise Unsupported("inconsistent hypotheses")
-        # Refute the negated goal over the relaxed monomials, preserving strict bounds.
-        opposite = (*coefficients(claim.diff), -sp.Rational(claim.diff.constant()))
-        if claim.relation == ">=":
-            strict.append(opposite)
-        else:
-            rows.append(opposite)
-            if claim.relation == "!=":
-                rows.append(linear.negate(opposite))
-        return not linear.consistent(rows, strict, neqs)
-    except linear.Capacity as exc:
-        raise Unsupported("order elimination limit") from exc
+    if not _claims_consistent(facts, int_vars):
+        raise Unsupported("inconsistent hypotheses")
+    negated = _negate_claim(claim)
+    return not _claims_consistent([*facts, negated], int_vars)
 
 
 def nonnegative(p, facts):
@@ -191,12 +247,12 @@ def is_sum_of_squares(p):
     return False
 
 
-def discharge(claim, hint, facts):
+def discharge(claim, hint, facts, int_vars=frozenset()):
     p = claim.diff
     if hint == "ring":
         return claim.relation == "=" and not p.terms
     if hint == "order":
-        return order_consequence(claim, facts)
+        return order_consequence(claim, facts, int_vars)
     if hint == "squares":
         return (
             claim.relation == ">="
@@ -209,21 +265,21 @@ def discharge(claim, hint, facts):
     return False
 
 
-def discharge_dnf(dnf, hint, facts):
+def discharge_dnf(dnf, hint, facts, int_vars=frozenset()):
     """Verify a DNF (disjunction of claim conjunctions) from facts using the requested hint."""
     if not dnf:
         return False
     for conj in dnf:
-        if all(discharge(c, hint, facts) for c in conj):
+        if all(discharge(c, hint, facts, int_vars) for c in conj):
             return True
     if hint == "order" and all(len(conj) == 1 for conj in dnf):
-        if not _claims_consistent(facts):
+        if not _claims_consistent(facts, int_vars):
             raise Unsupported("inconsistent hypotheses")
         negated = [_negate_claim(conj[0]) for conj in dnf]
         keys = sorted({k for f in [*facts, *negated] for k, _ in f.diff.terms if k})
         if len(keys) > 24:
             raise Unsupported("order elimination limit")
-        return not _claims_consistent([*facts, *negated])
+        return not _claims_consistent([*facts, *negated], int_vars)
     return False
 
 
@@ -862,26 +918,31 @@ class Kernel:
             self.param_types, self.given_dnf, self.target_dnf, assignment
         )
 
+    def _int_vars(self):
+        return frozenset(name for name, typ in self.param_types.items() if typ == "Int")
+
     def _verify_branches(self, step_branches, hint, worlds):
+        int_vars = self._int_vars()
         for w in worlds:
-            w_ok = _claims_consistent(w)
+            w_ok = _claims_consistent(w, int_vars)
             for guard_conds, pure_dnf in step_branches:
-                if guard_conds and w_ok and not _claims_consistent((*w, *guard_conds)):
+                if guard_conds and w_ok and not _claims_consistent((*w, *guard_conds), int_vars):
                     continue
-                if not discharge_dnf(pure_dnf, hint, [*w, *guard_conds]):
+                if not discharge_dnf(pure_dnf, hint, [*w, *guard_conds], int_vars):
                     return False
         return True
 
     def _extend_worlds(self, step_branches, worlds):
+        int_vars = self._int_vars()
         next_worlds = []
         for w in worlds:
-            w_ok = _claims_consistent(w)
+            w_ok = _claims_consistent(w, int_vars)
             for guard_conds, pure_dnf in step_branches:
-                if guard_conds and w_ok and not _claims_consistent((*w, *guard_conds)):
+                if guard_conds and w_ok and not _claims_consistent((*w, *guard_conds), int_vars):
                     continue
                 for conj in pure_dnf:
                     nw = (*w, *guard_conds, *conj)
-                    if not w_ok or _claims_consistent(nw):
+                    if not w_ok or _claims_consistent(nw, int_vars):
                         next_worlds.append(nw)
                         if len(next_worlds) > _MAX_CASES:
                             raise Unsupported("case-split limit")
