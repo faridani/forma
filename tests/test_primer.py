@@ -49,6 +49,25 @@ class PrimerTests(unittest.TestCase):
             ["cut volume", "2 128", "6 0", "left endpoint 0 0"],
         )
 
+    def run_python_example(self, name):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "examples" / name)],
+            cwd=ROOT,
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        return result.stdout.splitlines()
+
+    def test_reactive_notebook_example(self):
+        self.assertEqual(
+            self.run_python_example("reactive_notebook.py"),
+            ["volume 128", "invalidated sheet formula report", "volume 392", "cut runs 1"],
+        )
+
     def test_tutorial_examples_in_fresh_sessions(self):
         tutorials = (ROOT / "docs" / "tutorials.md").read_text(encoding="utf-8")
         self.assertIn("```forma\n", tutorials)

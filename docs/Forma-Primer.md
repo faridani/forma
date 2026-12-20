@@ -374,6 +374,38 @@ print([[t, bigger(t)] for t in [0, 3, 9]])
 
 The best cut grows from 2 to 3. All three dimensions grow by a factor of 1.5, so the volume grows by `1.5^3`. That takes 128 to 432.
 
+### Change one notebook cell
+
+What if the sheet grows to 18 but the cutter stays set to 2? You can try the change without retyping your formula. A notebook keeps a list of Forma submissions called *cells*. It tracks which cells read a name defined earlier.
+
+In a second terminal with your environment activated, start `python` and paste this **Python** block. The strings passed to `add_cell` are Forma code.
+
+```python
+from forma.notebook import Notebook
+
+book = Notebook()
+sheet = book.add_cell("side := 12", "sheet")
+formula = book.add_cell("volume(t) := t*(side - 2*t)^2", "formula")
+cut = book.add_cell("cut := 2", "cut")
+report = book.add_cell("print(volume(cut))", "report")
+print(*book.run_cell(report).outputs)
+print(*book.replace_cell(sheet, "side := 18"))
+changed = book.run_stale()
+print(*book.cell(report).outputs)
+print(book.cell(cut).run_count)
+```
+
+```text
+128
+sheet formula report
+392
+1
+```
+
+The middle line names the cells whose results are now *stale*. `run_stale()` recalculates those cells in order. The cut ran once. The new volume is `2*(18 - 4)^2`, or 392. Try changing the cut to 3 with `book.replace_cell(cut, "cut := 3")` and run `book.run_stale()` again. The report should now show 432.
+
+See the [complete example](../examples/reactive_notebook.py). Use `exit()` to leave Python.
+
 ## Beyond the box
 
 Each link opens a short exercise with the definitions you need for the example beside it. Start each exercise in a fresh session.

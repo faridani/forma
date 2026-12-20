@@ -976,14 +976,27 @@ class Definition:
     env: dict
 
 
-def verify_program(program, refute=False):
-    """Collect definitions, never executing imports, initializers or other effects."""
+def verify_program(program, refute=False, *, upstream=()):
+    """Check only the target program, preserving lexical bindings from earlier cells."""
     context, reports = {}, {}
-    for n in program.nodes:
+
+    def bind(n):
         if n.tag == "def":
             fn = Definition(n, dict(context))
-            fn.env[n.value] = fn
+            if n.args[0] is not None:
+                fn.env[n.value] = fn
             context[n.value] = fn
+        elif n.tag == "symbol":
+            for param in n.args:
+                context[param.value] = None
+        elif n.tag in ("import", "proc", "unknown", "record", "model", "theorem"):
+            # An opaque declaration still shadows a previous definition or builtin.
+            context[n.value] = None
+
+    for n in upstream:
+        bind(n)
+    for n in program.nodes:
         if n.tag == "theorem":
             reports[n.value] = Kernel(n, context, refute=refute).report()
+        bind(n)
     return reports

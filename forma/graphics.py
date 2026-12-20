@@ -154,7 +154,7 @@ def graphic(engine, name, args, kw, at):
     except ImportError as exc:
         raise FormaError(at, "E_UNSUPPORTED", "Install the plots extra for rendering.") from exc
     if name == "display":
-        engine.session.output(f"{path}  {summary}")
+        engine.session.display_figure(path, summary)
     return None
 
 

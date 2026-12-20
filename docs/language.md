@@ -2,6 +2,12 @@
 
 Follow the [Forma Primer](Forma-Primer.md) for a first session or choose a [standalone tutorial](tutorials.md). In the REPL, use `:type expr` to inspect a type, `:check expr` to see its obligations and effects, and `:help` to list commands. For scripts, `forma check --json file.forma` and `forma verify --json file.forma` emit structured reports.
 
+## Notebook cells
+
+Use [`forma.notebook.Notebook`](../examples/reactive_notebook.py) from Python. `add_cell(source, cell_id)` and `insert_cell(index, source, cell_id)` return IDs. Omit the ID to generate one. `dependencies(id)` lists direct providers and `dependents(id)` lists all downstream users in document order. Use `replace_cell(id, source)` or `delete_cell(id)` for edits.
+
+`run_cell(id)` runs any missing dependencies first. `run_stale()` runs only ready pending or invalidated cells. `run_all()` starts over. Inspect `cell(id).status`, `.outputs`, `.value`, `.error` and `.figures` or call `summary()` for the whole notebook. With the plots extra, final figures render automatically into `output_dir`. Pass `auto_display=False` to render only explicit display requests. `check_cell(id)` and `verify_cell(id)` work without executing cells.
+
 ## Source
 
 Use UTF-8 `.forma` files. Names are case sensitive and normalized to NFC. Use `#` for comments. Newlines and semicolons separate statements. Parentheses and brackets allow a formula to span lines. Inside braces, newlines still separate statements.

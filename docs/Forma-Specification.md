@@ -928,6 +928,8 @@ print(geo.volume(2))     # 128
 
 The command-line proposals are `forma run file.forma`, `forma check file.forma`, `forma verify file.forma` and `forma repl`. Checking elaborates without running effects. Verification reports proof obligations separately. A REPL or notebook uses the same syntax and types. Successful submissions create successive scopes. A later binding shadows an earlier one and leaves previously captured values unchanged. Replacing a cell invalidates dependent outputs. Failed submissions publish no new bindings. External effects already performed cannot be rolled back.
 
+In the Python notebook API, `book.add_cell("side := 12", "sheet")` creates a named submission. A second cell containing `print(side^2)` depends on `sheet`. After `book.replace_cell("sheet", "side := 18")`, `book.run_stale()` recomputes the two cells in order. The new output is 324. Unrelated cells keep their results. A failure blocks dependent cells until their inputs are available. Checking and verification need no execution. With the plots extra, a final figure is rendered to a fresh SVG unless automatic display is disabled.
+
 ### The computation boundary
 
 | Stage | Responsibility |

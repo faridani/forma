@@ -6,6 +6,8 @@ For a longer project, [build a handwriting recognizer from a single neuron](hand
 
 To illustrate a model, try [network diagrams for papers](network-diagrams.md). Start with a list of layer widths, trace a Forma function or draw a branched architecture with named layers.
 
+To experiment with the box in a notebook, run `python examples/reactive_notebook.py`. In [the script](../examples/reactive_notebook.py), replace `side := 18` with `side := 16`. Predict the volume at a fixed cut of 2, then check that the report gives 288 and the cut still runs once. The [Primer](Forma-Primer.md#change-one-notebook-cell) shows how to make the edit interactively.
+
 ## Preview a figure
 
 Install the renderer once with `python -m pip install -e ".[plots]"` in the activated environment. Try a square sheet with 12-unit sides.

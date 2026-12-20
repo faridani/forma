@@ -296,6 +296,10 @@ class Session:
         self.budget, self.limit = budget, steps
         self.figure_count = 0
 
+    def display_figure(self, path, summary):
+        """Report a newly rendered SVG to the session host."""
+        self.output(f"{path}  {summary}")
+
     def submit(self, source, file="<input>", mode="run"):
         program = self.compiler.compile(source, file, self.scope)
         if mode == "check":

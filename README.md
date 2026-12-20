@@ -133,6 +133,23 @@ forma repl
 
 `display(fig)` writes a fresh `forma-N.svg` and prints the path and a text summary. To choose the directory, run `forma run examples/box.forma --output-dir figures`. Use `save(fig, "plot.png")` to specify a path directly. Scripts can load modules, print and write figures. Run trusted code only.
 
+### Recalculate a notebook after an edit
+
+Run [the reactive notebook example](examples/reactive_notebook.py) from the project directory with Forma installed.
+
+```sh
+python examples/reactive_notebook.py
+```
+
+```text
+volume 128
+invalidated sheet formula report
+volume 392
+cut runs 1
+```
+
+The Python host uses `forma.notebook.Notebook`. Each cell contains ordinary Forma code. Changing the sheet size reruns the volume formula and its report. The independent cut stays at 2. Try [editing a cell in the Primer](docs/Forma-Primer.md#change-one-notebook-cell).
+
 ### Preview a figure
 
 Install the `plots` extra and try this in the REPL. A figure is a description of a plot. Call `show` to see it.
