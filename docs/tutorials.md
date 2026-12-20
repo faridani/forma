@@ -220,6 +220,30 @@ Change `>=` to `>` and try `verify(distance, refute: true)` in a fresh session. 
 
 The checker splits the absolute value by sign. A missing domain condition must remain open even if simplification would hide it.
 
+## Prove a minimum box count
+
+Each box holds four items. You have 17 items. Five boxes hold 20, and four hold only 16. Can Forma show that *any* count with enough room and no removable box has to be five?
+
+```forma
+theorem minimumBoxes(n: Int) given 4*n >= 17 and 4*(n - 1) < 17 prove n = 5 by {
+    have lower: n >= 5 by order
+    have upper: n <= 5 by order
+    finish order
+}
+theorem spareSpace(n: Int) prove 4*n != 17 by order
+print(verify(minimumBoxes).status, verify(spareSpace).status)
+```
+
+```text
+verified verified
+```
+
+The first inequality gives `n >= 17/4`. Round up to 5 because `n` is an integer. The second gives `n < 21/4`, so `n` is at most 5. The last step combines both bounds. The second theorem checks that no multiple of four equals 17.
+
+Try changing 17 to 16 in both theorems. The smallest count drops to four and all spaces can be filled. Use `verify(spareSpace, refute: true)` to inspect the witness. The [Primer](Forma-Primer.md#why-the-type-matters-in-a-proof) shows why the type also matters.
+
+Run `forma verify examples/integer-bounds.forma --emit-lean integer-bounds.lean` to export [the full example](../examples/integer-bounds.forma). Inspect the two `have` lines and the final step. Each offers Lean an `omega` fallback for integer arithmetic. The local report comes from Forma's checker.
+
 ## Plot a pole
 
 What should happen at `pi/2`? A tangent graph needs two separate paths on the interval from 0 to `pi`.

@@ -102,6 +102,16 @@ def relaxation(rows, c):
     return Result("optimal", tuple(values[:-1]), lower)
 
 
+def _integer_split(point, discrete):
+    """Return the two closed half-spaces covering all integral alternatives."""
+    branch = next((j for j in discrete if point[j].is_integer is not True), None)
+    if branch is None:
+        return None
+    row = tuple(sp.S.One if i == branch else sp.S.Zero for i in range(len(point)))
+    cut = sp.Integer(floor(point[branch]))
+    return (*negate(row), -cut - 1), (*row, cut)
+
+
 def minimize(rows, c, discrete, stop, discrete_neqs=()):
     todo = [rows]
     best = None
@@ -117,8 +127,8 @@ def minimize(rows, c, discrete, stop, discrete_neqs=()):
             return Result("unsupported" if discrete else "unbounded")
         if best and r.bound >= best.bound:
             continue
-        branch = next((j for j in discrete if r.point[j].is_integer is not True), None)
-        if branch is None:
+        split = _integer_split(r.point, discrete)
+        if split is None:
             violated = next(
                 (
                     (cs, rhs)
@@ -134,10 +144,7 @@ def minimize(rows, c, discrete, stop, discrete_neqs=()):
             todo.append([*current, (*negate(cs), -rhs - 1)])
             todo.append([*current, (*cs, rhs - 1)])
             continue
-        row = tuple(sp.S.One if i == branch else sp.S.Zero for i in range(len(c)))
-        cut = sp.Integer(floor(r.point[branch]))
-        todo.append([*current, (*negate(row), -cut - 1)])
-        todo.append([*current, (*row, cut)])
+        todo.extend([*current, row] for row in split)
     return best or Result("infeasible")
 
 
@@ -216,6 +223,28 @@ def witness(weak_rows, strict_rows, neqs=()):
         point = chosen
         checked.append((coeffs, rhs))
     return point
+
+
+def mixed_consistent(weak_rows, strict_rows, neqs, discrete, node_limit):
+    """Branch on fractional coordinates while preserving open faces and exclusions."""
+    if not discrete:
+        return consistent(weak_rows, strict_rows, neqs)
+    if not (weak_rows or strict_rows or neqs):
+        return True
+    todo = [weak_rows]
+    while todo:
+        if node_limit <= 0:
+            raise Capacity()
+        node_limit -= 1
+        rows = todo.pop()
+        point = witness(rows, strict_rows, neqs)
+        if point is None:
+            continue
+        split = _integer_split(point, discrete)
+        if split is None:
+            return True
+        todo.extend([*rows, row] for row in split)
+    return False
 
 
 def consistent(weak_rows, strict_rows, neqs=()):

@@ -62,6 +62,30 @@ class PrimerTests(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         return result.stdout.splitlines()
 
+    def test_integer_bounds_and_lean_export(self):
+        path = "examples/integer-bounds.forma"
+        self.assertEqual(
+            self.run_cli("run", path),
+            [
+                "At least five verified",
+                "Five suffice verified",
+                "Exactly five verified",
+                "Spare space verified",
+            ],
+        )
+        with TemporaryDirectory() as tmp:
+            target = Path(tmp, "integer-bounds.lean")
+            output = self.run_cli("verify", path, "--json", "--emit-lean", str(target))
+            report = json.loads("\n".join(output))
+            self.assertTrue(report["ok"])
+            self.assertEqual(
+                set(report["theorems"]), {"enoughBoxes", "fiveFit", "minimumBoxes", "spareSpace"}
+            )
+            source = target.read_text(encoding="utf-8")
+            self.assertIn("have lower", source)
+            self.assertIn("omega", source)
+            self.assertNotIn("exact ?_", source)
+
     def test_reactive_notebook_example(self):
         self.assertEqual(
             self.run_python_example("reactive_notebook.py"),

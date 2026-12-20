@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 
 from .types import bind_args
 
-LEAN_MAPPING_VERSION = "forma-lean4-3"
+LEAN_MAPPING_VERSION = "forma-lean4-4"
 SUPPORTED_TYPES = {"Real": "ℝ", "Int": "ℤ", "Rat": "ℚ"}
 _MAX_REDUCTION = 64
 TACTICS = {
@@ -60,17 +60,21 @@ def _ident(name):
     return name
 
 
-def _tactic(hint, prop, has_cases=False):
+def _tactic(hint, prop, has_cases=False, has_int=False):
     if hint not in TACTICS:
         raise LeanUnsupported("unsupported proof hint")
     tactic = TACTICS[hint]
+    if hint == "order" and has_int:
+        # Comparisons embed integers into the reals. Normalize the casts before
+        # omega, and group the alternatives when nested under a case split.
+        tactic = "(first | linarith | ((try norm_cast at *) <;> omega))"
     if has_cases or "if " in prop or "|" in prop or " ∨ " in prop:
         if hint == "ring":
             tactic = "first | ring | (simp only [abs_eq_max_neg, max_def]; split_ifs at * <;> ring)"
         elif hint == "order":
             tactic = (
-                "first | linarith | (simp only [abs_eq_max_neg, max_def] at *; "
-                "split_ifs at * <;> linarith)"
+                f"first | {tactic} | (simp only [abs_eq_max_neg, max_def] at *; "
+                f"split_ifs at * <;> {tactic})"
             )
         elif hint == "squares":
             tactic = (
@@ -370,6 +374,7 @@ class _Translator:
         given_guards = len(self.obligations)
         goal_prop = self.prop(goal, variables)
 
+        has_int = any(p.args[0].value == "Int" for p in params)
         has_cases = bool(
             given_prop and ("if " in given_prop or "|" in given_prop or " ∨ " in given_prop)
         )
@@ -380,11 +385,11 @@ class _Translator:
             for step in plan[:-1]:
                 fact_node, hint = step.args
                 fact_prop = self.prop(fact_node, variables)
-                tactic = _tactic(hint.text, fact_prop, has_cases=has_cases)
+                tactic = _tactic(hint.text, fact_prop, has_cases=has_cases, has_int=has_int)
                 proof_lines.append(f"  have {_ident(step.value)} : {fact_prop} := by {tactic}")
                 if "if " in fact_prop or "|" in fact_prop or " ∨ " in fact_prop:
                     has_cases = True
-            final_tactic = _tactic(plan[-1].text, goal_prop, has_cases=has_cases)
+            final_tactic = _tactic(plan[-1].text, goal_prop, has_cases=has_cases, has_int=has_int)
             proof_lines.append(f"  {final_tactic}")
 
         header_binders = " ".join(binders)

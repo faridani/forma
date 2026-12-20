@@ -372,6 +372,35 @@ This proves the cut of 2 attains 128. To prove the upper bound too, the [box pro
 forma verify examples/box-bound.forma
 ```
 
+### Why the type matters in a proof
+
+Suppose each finished box holds four items. How many boxes do you need to pack 17 items? Let `n` be the number of boxes. The total capacity is `4*n`, so `given 4*n >= 17` describes every choice with enough room.
+
+```forma
+theorem enoughBoxes(n: Int) given 4*n >= 17 prove n >= 5 by order
+print(verify(enoughBoxes).status)
+```
+
+```text
+verified
+```
+
+`order` uses inequalities to check the claim. Dividing by four gives `n >= 17/4`. The smallest integer that satisfies this is 5. Now change just the type and ask Forma for a value that breaks the claim.
+
+```forma
+theorem fractionalBoxes(n: Real) given 4*n >= 17 prove n >= 5 by order
+sample := verify(fractionalBoxes, refute: true)
+print(sample.status, sample.counterexample.n)
+```
+
+```text
+refuted 17/4
+```
+
+The real number `17/4` passes the capacity test exactly and is smaller than 5. Choosing `Int` tells Forma that boxes come in whole units. A `refuted` report includes a checked counterexample. A `failed` proof alone tells you only that the proof attempt did not succeed.
+
+Try the [minimum box count tutorial](tutorials.md#prove-a-minimum-box-count) to prove that five is the smallest possible count. Run `forma verify examples/integer-bounds.forma --emit-lean integer-bounds.lean` in the terminal to inspect the corresponding Lean proof steps. Exporting the file does not run Lean.
+
 ## 9. Try a larger sheet
 
 Stay in the same REPL for the exercise. If you restarted it, enter `symbol x: Real` first.

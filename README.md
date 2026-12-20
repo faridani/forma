@@ -133,6 +133,29 @@ forma repl
 
 `display(fig)` writes a fresh `forma-N.svg` and prints the path and a text summary. To choose the directory, run `forma run examples/box.forma --output-dir figures`. Use `save(fig, "plot.png")` to specify a path directly. Scripts can load modules, print and write figures. Run trusted code only.
 
+### Prove a whole-number bound
+
+How many boxes do you need for 17 items if each box holds four? Give the count type `Int` so `by order` can use the gap between consecutive integers.
+
+```forma
+theorem enoughBoxes(n: Int) given 4*n >= 17 prove n >= 5 by order
+print(verify(enoughBoxes).status)
+```
+
+```text
+verified
+```
+
+The [Primer](docs/Forma-Primer.md#why-the-type-matters-in-a-proof) shows what happens with `Real`. The [complete script](examples/integer-bounds.forma) also proves that five boxes suffice and some space must remain.
+
+```sh
+forma run examples/integer-bounds.forma
+forma verify examples/integer-bounds.forma
+forma verify examples/integer-bounds.forma --emit-lean integer-bounds.lean
+```
+
+The last command writes Lean 4 source. For `order` steps involving integer parameters, the exporter tries `linarith` first and includes a fallback using `norm_cast` and `omega`. Forma reports its own verification result. Running the generated file requires Lean and Mathlib.
+
 ### Read a diagnostic from a script
 
 ```sh
@@ -309,6 +332,7 @@ Follow each link for the definitions, a complete example and the expected result
 | [Approach an open boundary](docs/tutorials.md#approach-an-open-boundary) | `solve(Cut()).bound` |
 | [Compare two time steppers](docs/tutorials.md#compare-two-time-steppers) | `solve(decay, method: "rk45")` |
 | [Prove a distance bound](docs/tutorials.md#prove-a-distance-bound) | `verify(distance).status` |
+| [Prove a minimum box count](docs/tutorials.md#prove-a-minimum-box-count) | `verify(minimumBoxes).status` |
 | [Plot a pole](docs/tutorials.md#plot-a-pole) | `show(wave, target: "text")` |
 
 ### Matrices and inspection

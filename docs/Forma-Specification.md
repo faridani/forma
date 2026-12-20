@@ -900,6 +900,19 @@ A theorem universally quantifies its parameters. `given` adds a hypothesis, `pro
 
 These hints request evidence. Writing one does not make the assertion true. Together, the three obligations establish the upper bound, feasibility of the proposed cut and equality at that cut. Only when all three are checked can the example claim a verified maximum. Uniqueness requires the additional argument that `8 - x` is strictly positive on the interval.
 
+### Integer bounds in order proofs
+
+```forma
+theorem enoughBoxes(n: Int) given 4*n >= 17 prove n >= 5 by order
+theorem spareSpace(n: Int) prove 4*n != 17 by order
+```
+
+For an integer-valued expression `z` and exact rational `r`, `z <= r` is equivalent to `z <= floor(r)`, and `z < r` to `z <= ceil(r) - 1`. After clearing coefficient denominators and dividing by their greatest common divisor, a nonintegral right side makes an integer equality impossible. Apply these rules only when every active monomial in the row is integer-valued. A real or rational parameter in a product prevents rounding that product. For instance, `n = 17/4` refutes the first claim if `n` is declared `Real`.
+
+The checker may split a fractional candidate at adjacent integers while retaining strict inequalities and excluded values. It must check all remaining branches before inferring impossibility. Inconsistent integer hypotheses yield `unsupported`. Exhausting the bounded search leaves the goal `open`. The report records the integer rules in its trust assumptions.
+
+When a theorem has an `Int` parameter, Lean export offers a cast normalization and `omega` fallback for `order` steps, including intermediate facts. Real-only steps keep `linarith`. Exporting proposed tactics supplies no external verification evidence.
+
 ### Translation and trust
 
 1. Freeze the elaborated proposition, source spans, domains, explicit coercions, hypotheses and guards. Reject unresolved result-changing overloads.
@@ -1090,6 +1103,7 @@ Each example uses the definitions in its linked tutorial. These cases extend the
 - [Approach an open boundary](tutorials.md#approach-an-open-boundary) · `solve(Cut()).bound`. A strict constraint excludes its boundary. Forma may report the infimum 0 here, but must never return 0 as a feasible cut.
 - [Compare two time steppers](tutorials.md#compare-two-time-steppers) · `solve(decay, method: "rk45")`. RK45 adapts its steps using a local error estimate. The implicit trapezoidal method solves for each new state. Neither trace certifies global accuracy.
 - [Prove a distance bound](tutorials.md#prove-a-distance-bound) · `verify(distance).status`. The checker splits the absolute value by sign. A missing domain condition must remain open even if simplification would hide it.
+- [Prove a minimum box count](tutorials.md#prove-a-minimum-box-count) · `verify(minimumBoxes).status`. Combine lower and upper integer bounds to prove the exact count.
 - [Plot a pole](tutorials.md#plot-a-pole) · `show(wave, target: "text")`. Rendering must split at the pole. A finite grid alone cannot establish continuity across a gap.
 
 #### Matrices and inspection

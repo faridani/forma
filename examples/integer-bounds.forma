@@ -1,0 +1,19 @@
+# Pack 17 items into boxes that each hold at most four.
+# Run this file for the statuses or use "forma verify" for the proof reports.
+theorem enoughBoxes(n: Int) given 4*n >= 17 prove n >= 5 by order
+theorem fiveFit() prove 4*5 >= 17 by order
+
+# If one fewer box would be too small, the count must be exactly five.
+theorem minimumBoxes(n: Int) given 4*n >= 17 and 4*(n - 1) < 17 prove n = 5 by {
+    have lower: n >= 5 by order
+    have upper: n <= 5 by order
+    finish order
+}
+
+# A multiple of four cannot equal seventeen, so spare capacity is inevitable.
+theorem spareSpace(n: Int) prove 4*n != 17 by order
+
+print("At least five", verify(enoughBoxes).status)
+print("Five suffice", verify(fiveFit).status)
+print("Exactly five", verify(minimumBoxes).status)
+print("Spare space", verify(spareSpace).status)
