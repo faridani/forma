@@ -265,9 +265,12 @@ class Plot:
                 self.line(route, arrow=True)
         for i, layer in enumerate(layers):
             x, y = pos[i]
-            color = {"parameter": self.text, "merge": self.gold, "input": self.teal}.get(
-                layer.kind, self.blue
-            )
+            color = {
+                "parameter": self.text,
+                "merge": self.gold,
+                "output": self.gold,
+                "input": self.teal,
+            }.get(layer.kind, self.blue)
             self.ax.add_patch(
                 FancyBboxPatch(
                     (x - box / 2, y - 15),

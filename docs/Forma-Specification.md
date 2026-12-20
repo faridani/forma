@@ -843,7 +843,31 @@ The perspective renderer resolves overlap with a depth buffer and keeps the back
 
 `networkDiagram` returns a pure `Figure`. For a vector of dense widths, assume full connectivity and one bias per destination unit. For a list of block names, `edges` specifies one-based directed pairs and defaults to a chain. Reject invalid indices and cycles. Neither form requires a trained network.
 
-For a Forma trace, pure trace function or loaded recognizer, visit each reachable node once and count shared weights once. `input` gives the sample dimensions in channel, height, width order. Bind `classes` to the last function argument when provided. `detail: "ops"` shows individual operations. The default `"blocks"` view groups compatible convolution stages and falls back to the graph when grouping would lose branches. `palette: "mono"` requests grayscale. The [worked examples](network-diagrams.md) cover vector PDF, editable SVG and PNG output.
+For a Forma trace, pure trace function or loaded recognizer, visit each reachable node once and count shared weights once. Use `input: [channels, height, width]` for images and `input: [channels]` for sequences. Bind `classes` to the last function argument when provided. `detail: "ops"` shows individual operations. The default `"blocks"` view groups compatible convolution stages and falls back to the graph when grouping would lose branches. `palette: "mono"` requests grayscale. The [worked examples](network-diagrams.md) cover vector PDF, editable SVG and PNG output.
+
+### Sequence classification
+
+A sequence classifier maps an ordered series of measurements to one probability vector. Give `trainSequence` a nonempty batch of numeric matrices with one row per time step and one column per channel. A rectangular batch has shape `[B, T, C]`. A `seq(...)` of nonempty matrices can have different lengths but must share `C`. Padding is masked, so a short sequence keeps the same meaning in a batch. Supply one positive integer label per sequence. The largest training label determines the class count `K`, which must be at least two.
+
+```forma
+waveformNet(s, classes) := softmax(fullyConnected(dropout(lstm(s, "lstm", 128), 0.5), "fc", classes))
+lossFn(p, y) := crossEntropy(p, y)
+report := analyzeNetwork(waveformNet, input: [3], classes: 4)
+print(report.layers, report.connections, report.parameters, report.errors)
+```
+
+```text
+5 4 68100 0
+```
+
+- A pure network function accepts the input trace and optionally `K`. Begin with one `lstm(input, name, H)`. It returns the last hidden state and has `4*H*(C+H+1)` parameters. A `fullyConnected(x, name, N)` layer maps `D` features to `N` scores with `N*(D+1)` parameters. Use distinct, nonempty printable names of at most 48 characters. Keep the layers in a single chain.
+- After the LSTM, `relu` and `dropout(x, p)` preserve the width. Dropout requires `0 <= p < 1` and only runs during training. The final width must be `K`. A `softmax` may appear only at the end. Training adds it when omitted. The objective must apply `crossEntropy` directly to the output and target traces. The implementation uses the scores before softmax to compute the mean negative log probability of the correct class.
+- `analyzeNetwork(net, input: [C], classes: K)` inspects the declared graph without allocating weights. Its report includes `layers`, `connections`, `parameters`, `inputShape`, `outputShape`, `warnings` and `errors`. Counts are exact. Invalid shapes or layer names raise diagnostics. A trained network retains its channel and class counts. `networkDiagram` accepts the same dimensions.
+- `trainSequence(net, lossFn, data, labels, epochs: 50, batch: 32, rate: 0.005, gradientThreshold: 1, seed: 42)` shows the defaults. The trainer shuffles each epoch, differentiates through time and updates weights using Adam. Positive `gradientThreshold` limits the global gradient norm. Zero disables clipping. Epoch and batch counts must be positive integers and the learning rate must be in `(0, 1]`.
+- Supply `validationData` and `validationLabels` together, using the same channels and labels in `1..K`. The returned `network` and one-based `bestEpoch` correspond to the lowest validation loss, or the lowest training loss evaluated without dropout if validation is absent. The report includes `parameters`, `loss`, `accuracy`, `lossHistory`, `hasValidation`, `validationLoss`, `validationAccuracy` and `validationHistory`. The histories record one training loss and, when available, one validation loss per epoch. When `hasValidation` is false, the validation history is empty. Printing `validationLoss` or `validationAccuracy` then shows `unavailable`.
+- `predictSequence(fit.network, data)` returns an approximate `[B, K]` probability matrix. Row `i` gives the distribution for sequence `i` in label order. Training and prediction reject `exact` mode with `E_MODE`. Architecture analysis is available in exact mode.
+
+See the [worked example](tutorials.md#classify-waveform-sequences) and [complete script](../examples/waveform-lstm.forma).
 
 ### Handwritten line figures
 
@@ -1105,6 +1129,7 @@ Each example uses the definitions in its linked tutorial. These cases extend the
 - [Prove a distance bound](tutorials.md#prove-a-distance-bound) · `verify(distance).status`. The checker splits the absolute value by sign. A missing domain condition must remain open even if simplification would hide it.
 - [Prove a minimum box count](tutorials.md#prove-a-minimum-box-count) · `verify(minimumBoxes).status`. Combine lower and upper integer bounds to prove the exact count.
 - [Plot a pole](tutorials.md#plot-a-pole) · `show(wave, target: "text")`. Rendering must split at the pole. A finite grid alone cannot establish continuity across a gap.
+- [Classify waveform sequences](tutorials.md#classify-waveform-sequences) · `analyzeNetwork(waveformNet, input: [3], classes: 4).parameters` gives 68,100 for the 128-unit example. Prediction produces one row per signal even when the durations differ.
 
 #### Matrices and inspection
 

@@ -295,6 +295,35 @@ show(fig)
 save(fig, "classifier.pdf")
 ```
 
+## Classify waveform sequences
+
+Can a network tell a sine wave from a triangle wave? The [waveform example](examples/waveform-lstm.forma) generates four kinds of three-channel signals in Forma and trains a long short-term memory (LSTM) classifier to identify them. It follows the [MathWorks Deep Network Designer workflow](https://www.mathworks.com/help/deeplearning/gs/get-started-with-deep-network-designer.html) using synthetic data. The core installation is enough. NumPy speeds up training.
+
+Start by inspecting the 128-unit network. `input: [3]` means three channels at each time step. The report counts five layers, four connections and 68,100 trainable parameters.
+
+```forma
+waveformNet(s, classes) := softmax(fullyConnected(dropout(lstm(s, "lstm", 128), 0.5), "fc", classes))
+report := analyzeNetwork(waveformNet, input: [3], classes: 4)
+print(report.layers, report.connections, report.parameters, report.errors)
+```
+
+```text
+5 4 68100 0
+```
+
+[![Five-layer sequence-to-label LSTM network with 3 input channels, 128 hidden units, 50% dropout, 4 fully connected outputs and softmax](docs/graphs/waveform-lstm.png)](docs/graphs/waveform-lstm.svg)
+
+For a faster CPU run, the script trains a smaller 24-unit model with Adam. It uses 96 signals to learn, 12 to pick the best checkpoint and 12 more to test it. The script prints a confusion matrix and predicts the labels of four signals of different lengths.
+
+```sh
+forma check examples/waveform-lstm.forma
+forma run examples/waveform-lstm.forma
+```
+
+In a run with NumPy, the model classified 11 of 12 test signals correctly. It mistook one sine wave for a triangle. The Python-only run scored 10/12. Both recognized all four variable-length probes. These results describe a small synthetic dataset and can vary with floating-point arithmetic.
+
+Start with [rising and falling signals in the Primer](docs/Forma-Primer.md#classify-waveform-sequences), [train a four-class network](docs/tutorials.md#classify-waveform-sequences) or [export the diagram](docs/network-diagrams.md#diagram-a-sequence-classifier).
+
 ## Heat flow
 
 The [heat example](examples/heat.forma) models a rod with both ends held at zero temperature. The heatmap shows the rod cooling over time with `k = 1`. The curves track the midpoint for three values of `k`. A higher value makes the center cool faster.
@@ -317,6 +346,7 @@ forma run examples/graphs.forma
 - [Box](examples/box.forma) combines exact algebra, a plot, polynomial optimization and a factored gap.
 - [Supply](examples/supply.forma) chooses production lines. Its exact cost is 75/2. Add `method: "highs"` to `solve` to compare a numerical result.
 - [Box bound](examples/box-bound.forma) has three proofs. Remove a hypothesis to see how `verify` handles missing evidence.
+- [Waveform LSTM](examples/waveform-lstm.forma) trains a classifier for sine, square, triangle and sawtooth waves and tests it on unseen signals.
 - [Language guide](docs/language.md) covers syntax, solvers, evidence, budgets and limitations.
 
 ## Worked examples
@@ -368,6 +398,7 @@ Follow each link for the definitions, a complete example and the expected result
 | [Track coupled motion](docs/tutorials.md#track-coupled-motion) | `motion.solution(1)` |
 | [Break a tie with a quadratic objective](docs/tutorials.md#break-a-tie-with-a-quadratic-objective) | `lex("cost", "energy")` |
 | [Heat a rod from within](docs/tutorials.md#heat-a-rod-from-within) | `heat.solution(1/2, 1)` |
+| [Classify waveform sequences](docs/tutorials.md#classify-waveform-sequences) | `analyzeNetwork` and `trainSequence` |
 
 ## Implementation status
 

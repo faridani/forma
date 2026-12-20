@@ -14,8 +14,16 @@ TRACE_OPS = {
     "dropout",
     "toSequence",
     "ctcLoss",
+    "lstm",
+    "fullyConnected",
+    "softmax",
+    "crossEntropy",
 }
-NEURAL = TRACE_OPS | NETWORK_IO | {"primal", "backward", "decodeCTC"}
+NEURAL = (
+    TRACE_OPS
+    | NETWORK_IO
+    | {"primal", "backward", "decodeCTC", "analyzeNetwork", "trainSequence", "predictSequence"}
+)
 REDUCTIONS = {"sum", "mean", "product"}
 SPECIAL = REDUCTIONS | {
     "subst",
@@ -40,8 +48,16 @@ def register(names, lo=1, hi=1, options=""):
         SIGNATURES[name] = (lo, hi, set(options.split()))
 
 
-register("tracked relu batchNorm toSequence primal prepareIAM readImage")
-register("backward maxPool dropout ctcLoss", 2, 2)
+register("tracked relu batchNorm toSequence softmax primal prepareIAM readImage")
+register("backward maxPool dropout ctcLoss crossEntropy predictSequence", 2, 2)
+register("lstm fullyConnected", 3, 3)
+register("analyzeNetwork", 1, 1, "input classes")
+register(
+    "trainSequence",
+    4,
+    4,
+    "validationData validationLabels epochs batch rate gradientThreshold seed",
+)
 register("decodeCTC", 2, 2, "views")
 register("weight", 2, 2, "init")
 register("conv2d", 2, 2, "dilation")

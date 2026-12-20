@@ -171,7 +171,7 @@ A single height for every coordinate pair works well for the membrane. The [Math
 
 If you’d like to turn a picture into a value, try the [handwriting tutorial](handwriting.md). First you’ll use `backward` to find how much one weight changes a prediction error. Then you’ll train a network and pass a handwritten line to `extractText(figure)`.
 
-You can also draw the network before training. In a fresh REPL, enter `show(networkDiagram([4,8,2]))` to see four inputs, eight hidden units and two outputs. The [diagram guide](network-diagrams.md) shows how to label a model and save it for a paper.
+You can also draw the network before training. In a fresh REPL, enter `show(networkDiagram([4,8,2]))` to see four inputs, eight hidden units and two outputs. The [diagram guide](network-diagrams.md) shows how to label a model and save it for a paper. To design, analyze and train a five-layer LSTM sequence classifier without MATLAB, jump to [Classify waveform sequences](#classify-waveform-sequences) or run `forma run examples/waveform-lstm.forma`.
 
 ## 5. Print each critical point
 
@@ -499,6 +499,52 @@ print(permanent(choices), det(choices))
 
 There are nine valid draws. The determinant counts three with a plus sign and six with a minus sign. [Try five people](tutorials.md#count-valid-name-draws) or run `forma run examples/matrix-counts.forma` from your terminal. Both operations require square numeric matrices. `permanent` accepts up to 12 rows.
 
+### Classify waveform sequences
+
+Imagine a sensor records a value every second. Can you teach Forma to tell whether the signal is rising or falling? A long short-term memory (LSTM) layer reads the measurements in order, carrying information from one time step to the next. We want one label for the entire signal.
+
+Each **row** is a time step. Each **column** is a channel, such as a sensor. Here we have one channel. The first signal, `[[0], [1], [2]]`, lasts three steps. The second lasts two. Use `seq(...)` to put different lengths in the same batch. Label 1 means rising and label 2 means falling.
+
+```forma
+directionNet(s, classes) := softmax(fullyConnected(lstm(s, "memory", 6), "scores", classes))
+directionLoss(p, y) := crossEntropy(p, y)
+signals := seq([[0], [1], [2]], [[0], [2]], [[2], [1], [0]], [[2], [0]])
+labels := [1, 1, 2, 2]
+fit := trainSequence(directionNet, directionLoss, signals, labels,
+    epochs: 30, batch: 2, rate: 0.02, gradientThreshold: 1, seed: 7)
+probe := seq([[0], [1/2], [1], [2]], [[2], [1/2], [0]])
+scores := predictSequence(fit.network, probe)
+print([if scores[i, 1] > scores[i, 2] then "rising" else "falling" for i in 1..2])
+```
+
+```text
+[rising, falling]
+```
+
+`lstm` keeps six hidden values. `fullyConnected` turns the last hidden state into two scores. `softmax` converts the scores into probabilities that sum to one. During training, `crossEntropy` penalizes a low probability for the correct label. `predictSequence` returns one row of probabilities per signal. The first column is the probability of class 1. Compare the two columns to pick a label.
+
+Try `print(scores)`, then change the probes. Four training signals are enough to demonstrate the commands. They tell you very little about how well the model will do on other data.
+
+For a larger problem, inspect a three-channel network for four waveform classes. `dropout` randomly suppresses half the hidden values on average during training. It switches off during prediction.
+
+```forma
+waveformNet(s, classes) := do {
+    hidden := lstm(s, "lstm", 128)
+    scores := fullyConnected(dropout(hidden, 0.5), "fc", classes)
+    softmax(scores)
+}
+analysis := analyzeNetwork(waveformNet, input: [3], classes: 4)
+print(analysis.layers, analysis.connections, analysis.parameters, analysis.errors)
+```
+
+```text
+5 4 68100 0
+```
+
+`analyzeNetwork` counts the layers, connections, trainable parameters and errors without training. The network has 68,100 parameters. With the plots extra installed, enter `show(networkDiagram(waveformNet, input: [3], classes: 4))` to inspect it.
+
+[Train the four-class classifier](tutorials.md#classify-waveform-sequences) or run `forma run examples/waveform-lstm.forma`. The script uses a smaller 24-unit model for training and tests it on 12 held-out signals.
+
 ### Matrices and inspection
 
 - [Differentiate a linear system](tutorials.md#differentiate-a-linear-system) · How quickly does a solution change when its coefficient changes? Use `diff(first, 2)` on the first component.
@@ -525,6 +571,7 @@ There are nine valid draws. The determinant counts three with a plus sign and si
 - [Track coupled motion](tutorials.md#track-coupled-motion) · With constant acceleration `a`, what is the position after one second? Use `motion.solution(1)` to read both unknowns in declaration order.
 - [Break a tie with a quadratic objective](tutorials.md#break-a-tie-with-a-quadratic-objective) · Use `lex("cost", "energy")` to find the cheapest plan first, then the lowest energy among those plans. Which split wins when both inputs cost the same?
 - [Heat a rod from within](tutorials.md#heat-a-rod-from-within) · If a rod starts at `x*(1-x)` and receives a constant heat source of 2, does its midpoint warm up? Check `heat.solution(1/2, 1)` after one second.
+- [Classify waveform sequences](tutorials.md#classify-waveform-sequences) · How many parameters are in a 128-unit LSTM for 3-channel, 4-class waveform data? Check with `analyzeNetwork`, then train and classify variable-length sequences in pure Forma.
 
 ## Keep going
 

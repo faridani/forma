@@ -39,6 +39,20 @@ save(operations, "operations.svg")
 
 If a `Recognizer` is already in memory, use `networkDiagram(reader, input: [1,48,768])`. A branched graph that cannot be summarized safely uses the operation view. Omitting the example dimensions also selects that view for the reader.
 
+## Diagram a sequence classifier
+
+Give the network the number of channels recorded at each time step. The signal duration can vary. This example draws the network before training.
+
+```forma
+waveformNet(s, classes) := softmax(fullyConnected(dropout(lstm(s, "lstm", 128), 0.5), "fc", classes))
+report := analyzeNetwork(waveformNet, input: [3], classes: 4)
+print(report.layers, report.connections, report.parameters)
+waveFigure := networkDiagram(waveformNet, input: [3], classes: 4, title: "Waveform classifier")
+save(waveFigure, "waveform-lstm.svg")
+```
+
+The [diagram](graphs/waveform-lstm.svg) has five layers, four connections and 68,100 parameters. The [complete script](../examples/waveform-lstm.forma) trains a 24-unit version. Use `networkDiagram(trained.network)` after training to draw that smaller model with its own dimensions.
+
 ## Sketch a dense classifier
 
 For fully connected layers, give a list of widths. Optional labels follow the same order. No model object is necessary.

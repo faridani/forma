@@ -125,6 +125,83 @@ For the full palette, use `show(fig, target: "viewer", width: 800, height: 800)`
 
 Jeremy Davis’s [SpikeyData guide](https://resources.wolframcloud.com/FunctionRepository/resources/SpikeyData/) points to [Michael Trott’s version 15 notebook](https://www.wolframcloud.com/download/microsites/Wolfram-Spikey/15/Wolfram-Spikey-v15.nb). In Wolfram Language, `ResourceFunction["SpikeyData"][15, "Graphics3D"]` opens the rotatable model. Use `"Image"` for the rendered reference or `"Notebook"` for the code. The Forma script reconstructs the geometry and matches the image palette with its own lighting. Small differences in highlights and antialiasing remain. Spikey is Wolfram Research’s logo.
 
+## Classify waveform sequences
+
+Can a network distinguish a sine wave from a triangle wave? Both rise and fall smoothly between peaks. This exercise follows the [MathWorks sequence classification workflow](https://www.mathworks.com/help/deeplearning/gs/get-started-with-deep-network-designer.html) with synthetic data generated in Forma. There is no dataset download. The core installation is sufficient. Installing NumPy speeds up training.
+
+Paste the following into a fresh REPL. First inspect a 128-unit network. Then train a 12-unit version on 32 examples, use eight for validation, and predict four new signals. Each time step contains three phase-shifted measurements. Each group of four uses the same phase and frequency, so the class cannot be inferred from a frequency chosen only for that label.
+
+```forma
+designerNet(s, classes) := softmax(fullyConnected(dropout(lstm(s, "lstm", 128), 0.5), "fc", classes))
+analysis := analyzeNetwork(designerNet, input: [3], classes: 4)
+print(analysis.layers, analysis.connections, analysis.parameters, analysis.errors)
+
+names := ["sine", "square", "triangle", "sawtooth"]
+tau := numeric(2 * pi)
+waveAt(cls, p) := do {
+    u := p - floor(p)
+    (if cls = 1 then sin(tau * u)
+     else if cls = 2 then (if u < numeric(0.5) then numeric(1.0) else numeric(-1.0))
+     else if cls = 3 then (if u < numeric(0.5) then numeric(4.0)*u - numeric(1.0) else numeric(3.0) - numeric(4.0)*u)
+     else numeric(2.0)*u - numeric(1.0))
+}
+sample(i, len) := do {
+    # Give each group of four the same signal settings, one example per class.
+    group := 1 + floor((i - 1) / 4)
+    cls := 1 + (i - 1 - 4 * floor((i - 1) / 4))
+    step := (numeric(1.0) + numeric(0.1) * (group - 4 * floor(group / 4))) / numeric(len)
+    phase := numeric(0.17 * group)
+    [[waveAt(cls, phase + step * numeric(t - 1) + numeric(0.21 * (ch - 1))) for ch in 1..3] for t in 1..len]
+}
+labelOf(i) := 1 + (i - 1 - 4 * floor((i - 1) / 4))
+
+net(s, classes) := softmax(fullyConnected(dropout(lstm(s, "lstm", 12), 0.25), "fc", classes))
+lossFn(probs, targets) := crossEntropy(probs, targets)
+fit := trainSequence(net, lossFn,
+    [sample(i, 16) for i in 1..32], [labelOf(i) for i in 1..32],
+    validationData: [sample(i, 16) for i in 33..40],
+    validationLabels: [labelOf(i) for i in 33..40],
+    epochs: 80, batch: 8, rate: 0.015, gradientThreshold: 1, seed: 42)
+probe := seq(sample(41, 14), sample(42, 16), sample(43, 18), sample(44, 20))
+scores := predictSequence(fit.network, probe)
+bestClass(row) := do {
+    var top := 1
+    for k in 2..4 { top <- if row[k] > row[top] then k else top }
+    top
+}
+preds := [bestClass([scores[i, k] for k in 1..4]) for i in 1..4]
+print([names[k] for k in preds], mean(i in 1..4, if preds[i] = i then 1 else 0))
+```
+
+```text
+5 4 68100 0
+[sine, square, triangle, sawtooth] 1
+```
+
+![Five-layer sequence-to-label LSTM network with 3 input channels, 128 hidden units, 50% dropout, 4 fully connected outputs and softmax](graphs/waveform-lstm.png)
+
+### Follow a signal through the model
+
+1. **Count the parameters.** An LSTM has four sets of weights and biases. For 128 hidden units and three input channels, the count is `4*128*(3 + 128 + 1)`. The four output scores add `4*(128 + 1)`. Together they give 68,100. The figure shows this larger network. The small model above trains faster on a CPU.
+2. **Train on labeled signals.** `trainSequence` shuffles the training examples each epoch and uses eight per update. Backpropagation through time accumulates gradients from the end of each signal to its beginning. A global gradient norm above 1 is scaled down to 1 before Adam updates the weights.
+3. **Select the checkpoint.** Print `fit.bestEpoch` and `fit.validationLoss`. Forma keeps the weights with the lowest validation loss. Validation and prediction disable dropout. Shorter sequences are padded on the left and masked so the extra positions leave the hidden state unchanged.
+4. **Read the probabilities.** Print `scores`. Each row corresponds to one probe. Columns follow the order in `names`. `bestClass` picks the largest value in the row. The four probes have 14, 16, 18 and 20 time steps.
+
+### Read a confusion matrix
+
+Run `forma run examples/waveform-lstm.forma`. The [complete script](../examples/waveform-lstm.forma) generates 120 noisy signals, trains a 24-unit model on 96, selects a checkpoint with 12 validation signals and evaluates it on 12 different test signals. It varies the amplitude, phase, frequency and noise together across groups, keeping the settings identical for the four shapes in each group.
+
+Rows below are true labels. Columns are predicted labels. This is one run with NumPy.
+
+| Actual waveform | Sine | Square | Triangle | Sawtooth |
+| --- | ---: | ---: | ---: | ---: |
+| Sine | 2 | 0 | 1 | 0 |
+| Square | 0 | 3 | 0 | 0 |
+| Triangle | 0 | 0 | 3 | 0 |
+| Sawtooth | 0 | 0 | 0 | 3 |
+
+The diagonal totals 11 correct predictions out of 12. One sine wave was classified as a triangle. The Python-only run classified two sine waves as triangles and scored 10/12. The seed fixes the random draws. Small differences in floating-point arithmetic can change the weights and the chosen epoch. These scores describe a small synthetic test set.
+
 ## Check an integral
 
 How much area lies under `x^2` from 0 to 1? Ask for evidence, then read `info(area).evidence`.

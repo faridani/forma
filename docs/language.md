@@ -247,6 +247,30 @@ The [Mathematica 15 Spikey tutorial](tutorials.md#render-mathematica-15-spikey) 
 
 `networkDiagram([4,8,2], title: "Classifier")` makes a figure for a fully connected architecture. Pass a trace, a trace function or a loaded reader for automatic inspection. Use `networkDiagram(ink.deep, input: [1,48,768], classes: 80)` for the [current reader](../examples/handwriting/Ink.forma). Select `detail: "ops"` for individual operations or `palette: "mono"` for grayscale. For arbitrary topologies, pass a list of layer names and `edges` as directed index pairs. See the [illustrated guide](network-diagrams.md).
 
+## Sequence classification
+
+Use `trainSequence` when you want one label for an entire signal. Put time steps in rows and channels in columns. For example, `[[0], [1], [2]]` has three time steps and one channel. Pass a rectangular `[batch, time, channels]` array or use `seq(...)` to mix lengths. All signals must have the same channel count.
+
+```forma
+directionNet(s, classes) := softmax(fullyConnected(lstm(s, "memory", 6), "scores", classes))
+directionLoss(p, y) := crossEntropy(p, y)
+signals := seq([[0], [1], [2]], [[0], [2]], [[2], [1], [0]], [[2], [0]])
+labels := [1, 1, 2, 2]
+fit := trainSequence(directionNet, directionLoss, signals, labels,
+    epochs: 30, batch: 2, rate: 0.02, gradientThreshold: 1, seed: 7)
+probe := seq([[0], [1/2], [1], [2]], [[2], [1/2], [0]])
+scores := predictSequence(fit.network, probe)
+print([if scores[i, 1] > scores[i, 2] then "rising" else "falling" for i in 1..2])
+```
+
+Each label is a one-based integer. The largest training label sets the number of classes. Here column 1 of `scores` means rising and column 2 means falling. The predicted labels are `[rising, falling]`. Leave signals you plan to test out of training.
+
+`lstm` reads the signal in order. The final hidden state passes through `fullyConnected` and `softmax` to produce class probabilities. `crossEntropy` measures how well those probabilities fit the supplied labels. `analyzeNetwork(directionNet, input: [1], classes: 2)` reports the architecture and parameter count. Use `networkDiagram(fit.network)` to draw the trained model.
+
+For checkpoint selection, pass both `validationData` and `validationLabels` to `trainSequence`. Inspect `fit.bestEpoch` and `fit.validationLoss`. Without validation, Forma picks the epoch with the lowest training loss measured with dropout disabled. `fit.hasValidation` tells you whether validation metrics are available.
+
+The [four-waveform lesson](tutorials.md#classify-waveform-sequences) explains dropout, Adam and gradient clipping. See the [specification](Forma-Specification.md#sequence-classification) for argument defaults and report fields.
+
 ## Reverse-mode differentiation and handwriting
 
 Begin with [one neuron](../examples/handwriting/neuron.forma) or follow the [full tutorial](handwriting.md). The scalar operations are part of core Forma. Tensor execution and image input require `python -m pip install -e ".[handwriting]"`. Checking the examples requires no data or packages beyond core.
