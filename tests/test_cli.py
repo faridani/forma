@@ -197,3 +197,22 @@ class CliTests(unittest.TestCase):
         stderr_data = json.loads(lean_json.stderr)
         self.assertTrue(stderr_data["ok"])
         self.assertEqual(stderr_data["theorems"]["sq"]["status"], "verified")
+
+    def test_source_read_errors_respect_json_and_lean_streams(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "input.forma"
+            missing = self.invoke("check", "--json", str(path), code=1)
+            self.assertEqual(missing.stderr, "")
+            error = json.loads(missing.stdout)
+            self.assertEqual(error["status"], "error")
+            self.assertEqual(error["code"], "E_IO")
+            self.assertEqual(error["file"], str(path))
+
+            path.write_bytes(b"\xff")
+            invalid = self.invoke("verify", "--json", "--emit-lean", "-", str(path), code=1)
+            self.assertEqual(invalid.stdout, "")
+            self.assertEqual(json.loads(invalid.stderr)["code"], "E_IO")
+
+            plain = self.invoke("check", str(path), code=1)
+            self.assertEqual(plain.stdout, "")
+            self.assertTrue(plain.stderr.startswith("E_IO:"))

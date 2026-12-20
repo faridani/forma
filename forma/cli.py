@@ -280,12 +280,17 @@ def main(argv=None):
         if args.command == "repl":
             return repl(session)
         file = args.file or "<expression>"
-        if file == "-":
-            source = sys.stdin.buffer.read().decode("utf-8-sig")
-        elif args.eval is not None:
-            source = args.eval
-        else:
-            source = Path(file).read_text(encoding="utf-8-sig")
+        try:
+            if file == "-":
+                source = sys.stdin.buffer.read().decode("utf-8-sig")
+            elif args.eval is not None:
+                source = args.eval
+            else:
+                source = Path(file).read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError) as exc:
+            if getattr(args, "json", False):
+                raise FormaError(file, "E_IO", str(exc)) from exc
+            raise
         if args.command == "verify":
             from .proof import verify_program
 

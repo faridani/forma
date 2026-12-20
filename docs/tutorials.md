@@ -290,6 +290,10 @@ Use `:env` for the names in the session, `:verify` for its theorems and `:help` 
 
 The REPL command `:check 1/x` checks without running effects. `:reset` clears session bindings. The CLI supports `--json` for `check` and `verify`.
 
+### Handle an unreadable input
+
+Run `python examples/json_diagnostics.py`. The [script](../examples/json_diagnostics.py) creates a temporary directory and asks `check --json` to read a missing file there. It prints `check 1 E_IO missing.forma`. Next, it sends invalid UTF-8 to `verify --json --emit-lean - -`. The first dash directs Lean output to standard output. The second reads Forma code from standard input. The script reads JSON from standard error and prints `verify 1 E_IO -`. In both cases the number 1 is the exit code of the Forma command.
+
 ## Spot a saddle point
 
 Is a flat gradient enough to find a minimum? Start `bfgs` at the origin, where both first derivatives vanish.

@@ -282,6 +282,27 @@ print(simplify(x/x))
 
 If you see a diagnostic, read the line and column first. With `E_NAME`, check the spelling and whether you defined the name in this session. With `E_TYPE`, inspect the input using `typeOf`. With `E_DOMAIN`, check whether the supplied value is allowed. A failed submission leaves the earlier definitions available.
 
+### Read a file error in PowerShell
+
+Leave the REPL open. In another PowerShell window with Forma activated, try a filename that does not exist. The first command below is meant to fail. `ConvertFrom-Json` turns the report into an object whose fields you can read.
+
+```powershell
+$report = forma check --json missing.forma | ConvertFrom-Json
+$LASTEXITCODE
+$report.code
+$report.file
+```
+
+```text
+1
+E_IO
+missing.forma
+```
+
+`E_IO` means Forma could not read the input. Check the filename, permissions and UTF-8 encoding. A file that cannot be read has no source line or column to point to. Now try `forma check --json examples/box.forma` to see a successful check.
+
+On any platform, run `python examples/json_diagnostics.py`. [The example](../examples/json_diagnostics.py) also feeds invalid bytes to `verify`. When `--emit-lean -` reserves standard output for Lean code, the JSON report goes to standard error.
+
 ## 7. Ask for one root or a total change
 
 Suppose you want a box of volume 64 on the rising part of the curve. `root` asks for one solution. The interval `0` to `2` selects the smaller cut.

@@ -133,6 +133,17 @@ forma repl
 
 `display(fig)` writes a fresh `forma-N.svg` and prints the path and a text summary. To choose the directory, run `forma run examples/box.forma --output-dir figures`. Use `save(fig, "plot.png")` to specify a path directly. Scripts can load modules, print and write figures. Run trusted code only.
 
+### Read a diagnostic from a script
+
+```sh
+forma check --json examples/box.forma
+forma check --json missing.forma
+```
+
+The second command deliberately names a missing file. It exits with code 1 and writes a JSON object with `"status": "error"` and `"code": "E_IO"`. The same code covers invalid UTF-8. Both `check --json` and `verify --json` write reports to standard output. With `verify --json --emit-lean -`, read the report from standard error because standard output carries Lean source.
+
+Run `python examples/json_diagnostics.py` to [handle both cases](examples/json_diagnostics.py) without relying on a particular file being absent.
+
 ### Recalculate a notebook after an edit
 
 Run [the reactive notebook example](examples/reactive_notebook.py) from the project directory with Forma installed.

@@ -68,6 +68,12 @@ class PrimerTests(unittest.TestCase):
             ["volume 128", "invalidated sheet formula report", "volume 392", "cut runs 1"],
         )
 
+    def test_json_diagnostics_example(self):
+        self.assertEqual(
+            self.run_python_example("json_diagnostics.py"),
+            ["check 1 E_IO missing.forma", "verify 1 E_IO -"],
+        )
+
     def test_tutorial_examples_in_fresh_sessions(self):
         tutorials = (ROOT / "docs" / "tutorials.md").read_text(encoding="utf-8")
         self.assertIn("```forma\n", tutorials)

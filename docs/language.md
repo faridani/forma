@@ -2,6 +2,8 @@
 
 Follow the [Forma Primer](Forma-Primer.md) for a first session or choose a [standalone tutorial](tutorials.md). In the REPL, use `:type expr` to inspect a type, `:check expr` to see its obligations and effects, and `:help` to list commands. For scripts, `forma check --json file.forma` and `forma verify --json file.forma` emit structured reports.
 
+If the input file or standard input cannot be read as UTF-8, `check --json` and `verify --json` exit with code 1 and report `status`, `code` (`E_IO`), `file` and `message`. Read JSON from standard output, except when `--emit-lean -` sends the report to standard error. See [both streams in Python](../examples/json_diagnostics.py).
+
 ## Notebook cells
 
 Use [`forma.notebook.Notebook`](../examples/reactive_notebook.py) from Python. `add_cell(source, cell_id)` and `insert_cell(index, source, cell_id)` return IDs. Omit the ID to generate one. `dependencies(id)` lists direct providers and `dependents(id)` lists all downstream users in document order. Use `replace_cell(id, source)` or `delete_cell(id)` for edits.

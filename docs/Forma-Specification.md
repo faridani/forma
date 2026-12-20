@@ -930,6 +930,8 @@ The command-line proposals are `forma run file.forma`, `forma check file.forma`,
 
 In the Python notebook API, `book.add_cell("side := 12", "sheet")` creates a named submission. A second cell containing `print(side^2)` depends on `sheet`. After `book.replace_cell("sheet", "side := 18")`, `book.run_stale()` recomputes the two cells in order. The new output is 324. Unrelated cells keep their results. A failure blocks dependent cells until their inputs are available. Checking and verification need no execution. With the plots extra, a final figure is rendered to a fresh SVG unless automatic display is disabled.
 
+For example, `forma check --json missing.forma` on an absent file exits with code 1. The JSON report contains `status` set to `error`, `code` set to `E_IO`, the input `file` and a diagnostic `message`. This also applies to invalid UTF-8 and to `verify --json`. Reports go to standard output except when `--emit-lean -` reserves that stream for Lean and directs reports to standard error. Input read errors have no source span.
+
 ### The computation boundary
 
 | Stage | Responsibility |
